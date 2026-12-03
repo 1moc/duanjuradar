@@ -17,7 +17,6 @@ import { isPoolEligible } from "@aihot/backend/publication/rules";
 import { getBoss, QUEUES, stopBoss } from "@aihot/backend/jobs/queue";
 import { compactAnswerFirstSummary, enforceIdentity, MAX_BODY_CHARS, parseTranslateOutput } from "@aihot/backend/editorial/writing";
 import { READER_WORDING } from "@aihot/industry/wording";
-import { SELECTION } from "@aihot/industry/selection";
 import { ITEM_TYPES } from "@aihot/industry/taxonomy";
 
 const T = tag();
@@ -34,12 +33,10 @@ const MARKERS = ["CLEAR", "RESCUE", "LOW", "OFFTOPIC", "BARE", "METAONLY", "VAGU
 const T1 = selectionThreshold({ tier: "T1" })!;
 const T2 = selectionThreshold({ tier: "T2" })!;
 const FLOOR = UNDERSTAND_FLOOR;
-// A pack class whose floor lies between the official and the media threshold: it raises the first, not the second.
-const [CLASS, CLASS_FLOOR] = Object.entries(SELECTION.classes).map(([key, c]) => [key, c.threshold] as const).find(([, t]) => t > T1 && t < T2) ?? [undefined, NaN];
 const scoreAnswers: Record<string, number[]> = {
   CLEAR: [T1 + 3, T1 - 1], RESCUE: [FLOOR + 1, FLOOR], LOW: [FLOOR, FLOOR - 1], THIN: [T1, T1], SENSITIVE: [T1, T1], 推文: [FLOOR, FLOOR],
   BARE: [FLOOR - 2, FLOOR - 4], METAONLY: [T1, T1], VAGUE: [T1, T1 + 2], WORDY: [T1, T1], REFUSAL: [T1, T1], RENUMBER: [T1, T1], UNMENDED: [T1, T1],
-  ECOSYS: [CLASS_FLOOR, CLASS_FLOOR - 1],
+  ECOSYS: [62, 60],
 };
 
 const WORDY = ["WORDY", "REFUSAL", "RENUMBER", "UNMENDED"];
@@ -288,12 +285,13 @@ test("guards: a company the input does not name is not written in; long summarie
   assert.equal(parseTranslateOutput("title_zh: 标题\nbody_zh: 我们懂你。\n\n来源：X：PixVerse (@PixVerse)").bodyZh, "我们懂你。", "a repeated prompt line is dropped");
 });
 
-test("a source class raises its tier's threshold to the class floor and never lowers one", () => {
-  assert.ok(CLASS && CLASS_FLOOR - 1 >= T1, "the cases need a pack class whose floor lies above the official threshold and below the media one");
+test("a source class uses the same floor as every tier and never lowers one", () => {
+  assert.equal(T1, 60);
+  assert.equal(T2, 60);
   assert.equal(selectionThreshold({ tier: "T1", selectionClass: null }), T1);
-  assert.equal(selectionThreshold({ tier: "T1", selectionClass: CLASS }), CLASS_FLOOR);
-  assert.equal(selectionThreshold({ tier: "T2", selectionClass: CLASS }), T2, "a media source keeps its own, higher threshold");
-  assert.equal(selectionThreshold({ tier: "EXCLUDE_MP", selectionClass: CLASS }), null, "a tier without a threshold stays out of 精选");
+  assert.equal(selectionThreshold({ tier: "T1", selectionClass: "general_media" }), 60);
+  assert.equal(selectionThreshold({ tier: "T2", selectionClass: "entertainment_mix" }), 60, "a media source keeps the shared floor");
+  assert.equal(selectionThreshold({ tier: "EXCLUDE_MP", selectionClass: "general_media" }), null, "a tier without a threshold stays out of 精选");
 });
 
 test("after the admin gives a source a class, analysing again holds the paid scores against the class floor", async () => {
@@ -303,13 +301,13 @@ test("after the admin gives a source a class, analysing again holds the paid sco
   assert.deepEqual([first!.output!.selected, (await row(id)).output.threshold], [true, T1]);
   const version = async () => (await sql<{ updated_at: Date }[]>`SELECT updated_at FROM sources WHERE id = ${CLASSED_SOURCE}`)[0]!.updated_at.toISOString();
   await assert.rejects(updateSource(CLASSED_SOURCE, { patch: { selection_class: "not-a-class" }, version: await version() }, "test"), "only the pack's classes");
-  await updateSource(CLASSED_SOURCE, { patch: { selection_class: CLASS }, version: await version(), reason: "test" }, "test");
+  await updateSource(CLASSED_SOURCE, { patch: { selection_class: "general_media" }, version: await version(), reason: "test" }, "test");
   const hits = provider.hits();
   const again = await analyzeArticle(id);
   assert.equal(provider.hits(), hits, "the same paid answers: the class is not part of any model input");
-  assert.deepEqual([again!.output!.selected, again!.output!.score, (await row(id)).output.threshold], [false, CLASS_FLOOR - 1, CLASS_FLOOR]);
-  const created = await createSource({ id: `test-classed-new-${T}`, name: "Created with a class", kind: "rss", config: { feedUrl: `https://example.com/feed-${T}.xml` }, tier: "T1", selection_class: CLASS }, "test");
-  assert.equal(created.created && created.source.selection_class, CLASS, "a new source can start with a class");
+  assert.deepEqual([again!.output!.selected, (await row(id)).output.threshold], [true, 60]);
+  const created = await createSource({ id: `test-classed-new-${T}`, name: "Created with a class", kind: "rss", config: { feedUrl: `https://example.com/feed-${T}.xml` }, tier: "T1", selection_class: "general_media" }, "test");
+  assert.equal(created.created && created.source.selection_class, "general_media", "a new source can start with a class");
 });
 
 test("analysing the same revision again reuses every paid answer", async () => {

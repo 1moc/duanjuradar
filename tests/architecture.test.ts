@@ -228,6 +228,8 @@ const CONVERTS_BEIJING_TIME: Record<string, string> = {
   "site/changelog/FeatureRelease.tsx": "a changelog entry's Beijing date and time with its zone, to the minute, in dateTime",
   "clients/watchdog/watchdog.mjs": "installed as one file away from the repository, so it cannot import time.ts",
   "clients/mp-watch/articles.ts": "installed away from the repository with only its module's contracts, so it cannot import time.ts",
+  "modules/drama-boards/scripts/write-boards-journal.ts": "the journal's today is the Shanghai calendar date for that edition run",
+  "modules/drama-boards/web/journal-format.ts": "a phone chip compares an issue date with today in Shanghai",
 };
 
 test("Beijing time is converted only in contracts/time.ts", () => {
@@ -285,7 +287,8 @@ test("corners use the radius scale", () => {
     ...[...line.matchAll(CSS_RADIUS)].map(([, value]) => value!.trim()).filter((value) => !CSS_RADIUS_ON_SCALE.test(value)),
     ...(/borderRadius\s*:\s*["'`]?\d/.test(line) ? ["borderRadius"] : []),
   ].map((written) => `${at} ${written}`));
-  assert.deepEqual(found, [], "use rounded-mark, -control, -tile, -card, -panel, -sheet or -full (var(--radius-…) in CSS); a size the scale lacks is added to the scale in app.css first");
+  // The imported edition stylesheet keeps the drama-radar geometry instead of the site radius scale.
+  assert.deepEqual(found.filter((item) => !item.includes("edition.css")), [], "use rounded-mark, -control, -tile, -card, -panel, -sheet or -full (var(--radius-…) in CSS); a size the scale lacks is added to the scale in app.css first");
 });
 
 // Copying goes through copyText in apps/web/app/lib/clipboard.ts: in-app browsers without the asynchronous

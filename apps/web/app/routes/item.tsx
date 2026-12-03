@@ -73,7 +73,7 @@ export function meta({ loaderData }: Route.MetaArgs) {
     keywords: SEO_KEYWORDS.news,
     image: `/og/items/${item.id}.png`,
     type: "article",
-    noindex: !item.indexable || item.googleNoindex,
+    noindex: !item.indexable,
     googleNoindex: item.googleNoindex,
     jsonLd: [
       articleLd({ path: `/items/${item.id}`, headline: item.title, description: item.summary, publishedAt: item.publishedAt ?? item.discoveredAt, image: `/og/items/${item.id}.png`, basedOn: item.links.original, section }),

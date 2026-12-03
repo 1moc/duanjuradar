@@ -78,7 +78,7 @@ test("an article a daily carries links to that issue, in the rail and first amon
     assert.equal(links.eq(1).closest("section").find("h2").text(), "收录于");
   }
   // Between the reason and the topics.
-  assert.deepEqual(railOf(await page("/items/links-lead"), "收录于"), [ITEM_COPY.reasonLabel, "收录于", "主题"]);
+  assert.deepEqual(railOf(await page("/items/links-lead"), "收录于"), ["文章来源", ITEM_COPY.reasonLabel, "收录于", "主题"]);
   const $ = await page("/items/links-none");
   assert.equal($("a[href^='/daily/2']").length, 0);
   assert.equal($("h2").filter((_, el) => $(el).text() === "收录于").length, 0);

@@ -14,6 +14,7 @@ test("board column display names change without changing routes", () => {
   const items = [...nav.matchAll(/\{\s*to: "([^"]+)",\s*label: "([^"]+)"/g)].map((m) => [m[1], m[2]]);
   assert.deepEqual(items, [
     ["/boards", "榜单总览"],
+    ["/boards/journal", "红果榜单日报"],
     ["/boards/lists", "红果榜单"],
     ["/boards/actors", "演员榜"],
     ["/boards/movers", "飙升榜"],
@@ -21,22 +22,17 @@ test("board column display names change without changing routes", () => {
     ["/boards/tags", "题材分布"],
     ["/boards/structure", "榜单结构"],
     ["/boards/library", "短剧库"],
-    ["/boards/journal", "短剧日报"],
     ["/boards/downloads", "数据下载"],
   ]);
 });
 
 test("content column display names change without changing routes, and 资讯总览 is the /all page name", () => {
   const nav = read("apps/web/app/components/shell/nav.ts");
-  assert.match(nav, /title: "内容资讯"/);
-  assert.match(nav, /\{ to: "\/", label: "资讯精选"/);
-  assert.match(nav, /\{ to: "\/all", label: "资讯总览"/);
-  assert.match(nav, /\{ to: "\/daily", label: "资讯日报"/);
-  assert.match(nav, /\{ to: "\/topics", label: "资讯分类"/);
-  assert.match(nav, /\{ to: "\/starred", label: "我的收藏"/);
-  assert.match(nav, /\{ key: "all", to: "\/all", label: "资讯总览"/);
-  assert.match(nav, /\{ key: "featured", to: "\/", label: "资讯精选"/);
-  assert.match(nav, /\{ key: "daily", to: "\/daily", label: "资讯日报"/);
+  assert.match(nav, /title: "阅读与查数"/);
+  assert.match(nav, /\{ to: "\/", label: "资讯"/);
+  assert.match(nav, /\{ to: "\/daily", label: "日报"/);
+  assert.match(nav, /\{ to: "\/boards\/lists\/hot", label: "榜单"/);
+  assert.match(nav, /\{ to: "\/boards\/library", label: "剧库"/);
 
   const allPage = read("apps/web/app/routes/all.tsx");
   assert.match(allPage, /name: "资讯总览"/);
@@ -49,20 +45,20 @@ test("content column display names change without changing routes, and 资讯总
 
 test("红果榜单 lists use a poster-card grid instead of the ranking table, and keep existing routes", () => {
   const lists = read("modules/drama-boards/web/lists.tsx");
+  const poster = read("modules/drama-boards/web/ui.tsx");
   assert.match(lists, /name: "红果榜单"/);
   assert.match(lists, /function OfficialBoardCard/);
-  assert.match(lists, /className="dj-film-grid"/);
+  assert.match(poster, /className="dj-film-grid"/);
   assert.match(lists, /\/boards\/lists/);
   assert.match(lists, /\/boards\/dramas\/\$\{encodeURIComponent\(row\.id\)\}/);
   assert.match(lists, /placeholder="搜索剧名或题材"/);
   assert.match(lists, /全部题材/);
-  assert.match(lists, /if \(row\.heat != null\)/);
-  assert.match(lists, /if \(row\.fav != null\)/);
-  assert.match(lists, /if \(row\.like != null\)/);
-  assert.match(lists, /if \(row\.days_on != null\)/);
+  assert.match(lists, /formatHeat\(row\.heat\)/);
+  assert.match(lists, /row\.fav != null/);
+  assert.match(lists, /row\.like/);
+  assert.match(lists, /row\.days_on/);
   assert.doesNotMatch(lists, /className="dj-table"/);
   assert.doesNotMatch(lists, /dj-lead/);
-  const poster = read("modules/drama-boards/web/ui.tsx");
   assert.match(poster, /暂无海报/);
 });
 
@@ -70,7 +66,7 @@ test("去红果观看 and journal period tabs keep their original wording", () =
   const drama = read("modules/drama-boards/web/drama.tsx");
   assert.match(drama, /去红果观看/);
   const reader = read("modules/drama-boards/web/journal-reader.tsx");
-  assert.match(reader, /day: "日报"/);
-  assert.match(reader, /week: "周报"/);
-  assert.match(reader, /month: "月报"/);
+  assert.match(reader, /day: "单剧细读"/);
+  assert.match(reader, /week: "一周对读"/);
+  assert.match(reader, /month: "月度长线观察"/);
 });

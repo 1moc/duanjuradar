@@ -34,7 +34,7 @@ test("the worker warms the API's current public PNG without an HTTP server", asy
   assert.equal(await warmShareImage(articleId), true, "a prepared public card must not depend on a serving process");
 
   const cache = path.join(directory, "ogcache");
-  const files = await readdir(cache);
+  const files = (await readdir(cache)).filter((name) => name.endsWith(".png"));
   assert.equal(files.length, 1);
   const file = path.join(cache, files[0]!);
   const png = await readFile(file);

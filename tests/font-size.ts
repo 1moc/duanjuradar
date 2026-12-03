@@ -19,6 +19,8 @@ export function fontSizeViolations() {
     if (!/\.(?:[jt]sx?|css)$/.test(file) || /\/(?:tests?|__tests__)\//.test(file)) continue;
     // Operator-uploaded prebuilt workspace: keep its own typography, do not restyle it onto the site scale.
     if (file.startsWith("apps/web/public/boards-app/")) continue;
+    // The imported edition stylesheet keeps its own type sizes.
+    if (file.endsWith("edition.css")) continue;
     const hits: Violation[] = [];
     const withoutComments = readFileSync(new URL("../" + file, import.meta.url), "utf8")
       .replace(/\/\*[\s\S]*?\*\//g, block => block.replace(/[^\n]/g, " "));

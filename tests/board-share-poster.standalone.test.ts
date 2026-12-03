@@ -59,7 +59,9 @@ async function assertPng(png: Buffer, file: string, url: string, required: strin
   return meta.height ?? 0;
 }
 
-test("day, week and stage-month journal posters keep real recs, top5 and official plot", { timeout: 180_000 }, async () => {
+const editionShipped = existsSync(path.join(process.cwd(), "apps/web/public/boards-app/data/hongguo/boards.json"));
+
+test("day, week and stage-month journal posters keep real recs, top5 and official plot", { timeout: 180_000, skip: editionShipped ? false : "generated boards snapshot is not in the source tree" }, async () => {
   const week = await buildJournalPoster("week-2026-11-16");
   const weekText = posterPlainText(week);
   assert.match(week.url, /https:\/\/duanjuradar\.com\/boards\/journal\/week-2026-11-16$/);
@@ -117,7 +119,7 @@ test("hot board Top5 joins official synopsis and does not treat a null delta as 
   await assertPng(rendered.png, path.join(OUT, "list-hot.png"), poster.url, ["第 1 名", "热度"]);
 });
 
-test("drama poster keeps rank, heat, fav, like, rating, episodes and official synopsis", { timeout: 90_000 }, async () => {
+test("drama poster keeps rank, heat, fav, like, rating, episodes and official synopsis", { timeout: 90_000, skip: editionShipped ? false : "generated boards snapshot is not in the source tree" }, async () => {
   const poster = await buildDramaPoster("7705824595416190014");
   const text = posterPlainText(poster);
   assert.equal(poster.url, "https://duanjuradar.com/boards/dramas/7705824595416190014");

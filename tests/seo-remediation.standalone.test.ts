@@ -45,7 +45,7 @@ test("topic H1 does not include the decorative monogram, and drama covers have a
   assert.doesNotMatch(h1, /BrandMark/);
   assert.match(h1, /\{topic\.name\}/);
   const drama = read("modules/drama-boards/web/drama.tsx");
-  assert.match(drama, /alt=\{`\$\{data\.meta\.title\}的海报`\}/);
+  assert.match(drama, /alt=\{`\$\{data\.title\}的海报`\}/);
 });
 
 test("the homepage ItemList helper accepts real item URLs", () => {

@@ -216,7 +216,9 @@ const ENGINE_API_PATHS: RegExp[] = [
   /^\/\.well-known\//,
   /^\/(favicon\.ico|icon\.png|icon-192\.png|apple-icon\.png|logo\.svg)$/,
   ...(SITE.rootIcons.length ? [new RegExp(`^\\/(${SITE.rootIcons.map(literal).join("|")})$`)] : []),
-  /^\/(og|contact)\//,
+  /^\/og\//,
+  // Contact images live under /contact/<file>. The page itself is /contact, so /contact/ still canonicalizes.
+  /^\/contact\/.+/,
   ...(CONTACT_ALIASES.length ? [new RegExp(`^\\/(${CONTACT_ALIASES.map((a) => literal(a.file)).join("|")})$`)] : []),
   /^\/[0-9a-f]{32}\.txt$/,
   /^\/items\/[^/]+\/markdown$/,

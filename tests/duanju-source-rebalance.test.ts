@@ -9,7 +9,7 @@ test("industry seeds keep official sources frequent and slow flood-prone general
     sources: Array<{ id: string; interval_minutes: number; tier: string; config?: { allowUrlPrefixes?: string[] } }>;
   };
   const byId = Object.fromEntries(sources.map((s) => [s.id, s]));
-  assert.equal(sources.length, 13);
+  assert.equal(sources.length, 15);
   assert.equal(byId["web-nrta-policy"]?.interval_minutes, 180);
   assert.equal(byId["web-nrta-news"]?.interval_minutes, 180);
   assert.equal(byId["web-cac-notices"]?.interval_minutes, 180);

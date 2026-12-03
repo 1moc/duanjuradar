@@ -68,7 +68,7 @@ test("privacy and terms pages are filled in with the public contact and do not i
     assert.doesNotMatch(text, /请填写/);
     assert.match(text, /未单独披露法人名称/);
   }
-  assert.match(privacy, /不投放广告/);
+  assert.match(privacy, /已植入 Google AdSense/);
   assert.match(privacy, /support\.google\.com\/publisherpolicies\/answer\/10437794/);
   assert.match(privacy, /policies\.google\.com\/technologies\/partner-sites/);
   assert.match(privacy, /user-consent-policy/);

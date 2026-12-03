@@ -108,36 +108,38 @@ test('hover downloads nothing, a press fetches article data once for its click, 
   const context=await chrome.newContext();const page=await context.newPage();
   const press={button:0,pointerType:'mouse',isPrimary:true};
   try{
-    await visit(page,origin+'/');
+    await visit(page,origin+'/?view=timeline');
     const link=page.getByRole('link',{name:'性能检查文章',exact:true});
     const start=hits.length;
     // In one task, as a scroll moves within the hold that makes a still touch a press; two calls can be further apart.
     await link.evaluate(a=>{for(const type of ['touchstart','touchmove'])a.dispatchEvent(new TouchEvent(type,{bubbles:true,cancelable:true,composed:true}));});
     await page.clock.install();
     await link.hover();await page.clock.runFor(300);
-    await page.getByRole('heading',{name:'今日概览',exact:true}).click();
+    await page.getByRole('heading',{name:'资讯精选',exact:true}).click();
     assert.equal(hits.slice(start).filter(x=>x.startsWith('/api/site/items/')).length,0);
     await link.click();await expect(page.getByText('固定正文',{exact:true})).toBeVisible();
     assert.equal(hits.slice(start).filter(x=>x.startsWith('/api/site/items/')).length,1,'the click reuses the prefetch its press started');
     const fresh=await chrome.newContext();const freshPage=await fresh.newPage();
     try{
-      await visit(freshPage,origin+'/');failing='/api/site/items/navigation-fixture';
+      await visit(freshPage,origin+'/?view=timeline');failing='/api/site/items/navigation-fixture';
       const failed=freshPage.waitForResponse(r=>r.url().includes('/items/navigation-fixture.data')&&r.status()===503);
       await freshPage.getByRole('link',{name:'性能检查文章',exact:true}).dispatchEvent('pointerdown',press);await failed;
-      await expect(freshPage.getByRole('heading',{name:'今日概览',exact:true})).toBeVisible();
+      await expect(freshPage.getByRole('heading',{name:'资讯精选',exact:true})).toBeVisible();
     }finally{await fresh.close();}
   }finally{failing='';await context.close();}
 });
 
 test('SSR all-pages and report kinds return offline with their own content',async()=>{
-  const context=await chrome.newContext({viewport:{width:390,height:844}});const page=await context.newPage();
+  const context=await chrome.newContext();const page=await context.newPage();
   try{
     await visit(page,origin+'/all');
     await page.locator('a[href="/all?page=2"]').first().click();
     await expect(page.getByRole('link',{name:'全部第 2 页',exact:true})).toBeVisible();
     await context.setOffline(true);await page.goBack();
     await expect(page.getByRole('link',{name:'全部第 1 页',exact:true})).toBeVisible({timeout:1500});
-    await context.setOffline(false);await visit(page,origin+'/daily');
+    await context.setOffline(false);
+    await page.setViewportSize({width:390,height:844});
+    await visit(page,origin+'/daily');
     await page.getByRole('link',{name:'周报',exact:true}).click();
     await expect(page.locator('#report-start')).toContainText('周报');
     await context.setOffline(true);await page.getByRole('link',{name:'日报',exact:true}).click();

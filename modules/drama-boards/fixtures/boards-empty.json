@@ -1,0 +1,23 @@
+{
+  "date": "2026-11-22",
+  "prev_date": null,
+  "boards": {
+    "hot": {
+      "label": "热播榜",
+      "date": "2026-11-22",
+      "prev_date": null,
+      "rows": [],
+      "dropped": [],
+      "summary": {
+        "count": 0,
+        "total_heat": 0,
+        "new_entries": 0,
+        "back_entries": 0,
+        "dropped": 0,
+        "new_dramas": 0,
+        "median_age": 0,
+        "top_tags": []
+      }
+    }
+  }
+}

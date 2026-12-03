@@ -1,0 +1,290 @@
+import { defineServerModule } from "@aihot/backend/modules";
+import { ATTRIBUTION } from "./backend/format.ts";
+import {
+  isBoardId, loadBoards, loadInsights, loadMovers, loadPotential, loadStatus, loadTags,
+} from "./backend/client.ts";
+import { DEFAULT_SOURCE, type LoadResult } from "./backend/types.ts";
+import { registerBoardPosterRoutes } from "./backend/share-poster-http.ts";
+import { loadHighlights } from "./backend/highlights.ts";
+import {
+  aboutPayload, dramaHasSubstance, listJournal, loadActor, loadCatalog, loadDrama, loadExports, loadJournal, loadLifecycle, localPoster, rankActors,
+} from "./backend/snapshot.ts";
+
+
+function coverize(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(coverize);
+  if (value && typeof value === "object") {
+    const input = value as Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(input)) out[key] = coverize(val);
+    if (typeof input.id === "string" && typeof input.title === "string") out.cover = localPoster(input.id);
+    return out;
+  }
+  return value;
+}
+
+function enrichTag<T extends { top?: Array<{ id: string; title: string }> }>(tag: T): T {
+  const top = (tag.top ?? []).map((item) => ({ ...item, cover: localPoster(item.id) }));
+  return { ...tag, top };
+}
+
+function send<T>(result: LoadResult<T>, extra?: Record<string, unknown>) {
+  const cache = result.ok ? "public, max-age=60, s-maxage=120" : "public, max-age=30";
+  return { cache, body: { ...result, attribution: ATTRIBUTION, source: DEFAULT_SOURCE, ...extra } };
+}
+
+export default defineServerModule({
+  name: "drama-boards",
+  http(app) {
+    registerBoardPosterRoutes(app);
+    app.get("/api/drama-boards/overview", async (_req, reply) => {
+      const [status, insights, boards] = await Promise.all([loadStatus(), loadInsights(), loadBoards()]);
+      if (!status.ok) {
+        const { cache, body } = send(status);
+        return reply.header("cache-control", cache).send(body);
+      }
+      const summaries = boards.ok
+        ? boards.data.boards.map((b) => ({
+            id: b.id, label: b.label, date: b.date, count: b.rows.length || b.summary.count,
+            summary: b.summary, lead: b.rows.slice(0, 5),
+          }))
+        : [];
+      const empty = boards.ok && summaries.every((s) => s.count === 0);
+      const payload = {
+        ok: true as const,
+        fetchedAt: status.fetchedAt,
+        sourceUrl: status.sourceUrl,
+        status: status.data,
+        insights: insights.ok ? insights.data : { date: status.data.latest_date, items: [] as { text: string }[] },
+        insightsUnavailable: !insights.ok,
+        boardsUnavailable: !boards.ok,
+        empty,
+        summaries: summaries.map((s) => ({
+          ...s,
+          lead: s.lead.map((row) => ({ ...row, cover: localPoster(row.id) })),
+        })),
+        highlights: loadHighlights(status.data.latest_date, insights.ok ? insights.data : { date: status.data.latest_date, items: [] }),
+        attribution: ATTRIBUTION,
+        source: DEFAULT_SOURCE,
+      };
+      return reply.header("cache-control", "public, max-age=60, s-maxage=120").send(payload);
+    });
+
+    app.get("/api/drama-boards/lists", async (req, reply) => {
+      const board = String((req.query as { board?: string }).board || "hot");
+      if (!isBoardId(board)) return reply.code(400).send({ ok: false, reason: "not_found", message: "未知的榜单" });
+      const result = await loadBoards();
+      if (!result.ok) {
+        const { cache, body } = send(result);
+        return reply.header("cache-control", cache).send(body);
+      }
+      const found = result.data.boards.find((b) => b.id === board);
+      if (!found) return reply.code(404).send({ ok: false, reason: "not_found", message: "没有这份榜单", fetchedAt: result.fetchedAt, sourceUrl: result.sourceUrl, attribution: ATTRIBUTION });
+      return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({
+        ok: true, fetchedAt: result.fetchedAt, sourceUrl: result.sourceUrl,
+        date: result.data.date, prev_date: result.data.prev_date,
+        board: { ...found, rows: found.rows.map((row) => ({ ...row, cover: localPoster(row.id) })) },
+        boardIds: result.data.boards.map((b) => ({ id: b.id, label: b.label, count: b.rows.length || b.summary.count })),
+        empty: found.rows.length === 0,
+        attribution: ATTRIBUTION, source: DEFAULT_SOURCE,
+      });
+    });
+
+    app.get("/api/drama-boards/movers", async (req, reply) => {
+      const list = String((req.query as { list?: string }).list || "fav");
+      const result = await loadMovers();
+      if (!result.ok) {
+        const { cache, body } = send(result);
+        return reply.header("cache-control", cache).send(body);
+      }
+      const ids = Object.keys(result.data.lists);
+      const id = result.data.lists[list] ? list : ids[0];
+      const found = id ? result.data.lists[id] : undefined;
+      return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({
+        ok: true, fetchedAt: result.fetchedAt, sourceUrl: result.sourceUrl,
+        date: result.data.date, prev_date: result.data.prev_date, gap: result.data.gap,
+        listId: id ?? list,
+        list: found ? { ...found, items: found.items.map((row) => ({ ...row, cover: localPoster(row.id) })) } : { label: list, items: [] },
+        listIds: ids.map((k) => ({ id: k, label: result.data.lists[k]!.label, count: result.data.lists[k]!.items.length })),
+        empty: !found || found.items.length === 0,
+        attribution: ATTRIBUTION, source: DEFAULT_SOURCE,
+      });
+    });
+
+    app.get("/api/drama-boards/potential", async (_req, reply) => {
+      const result = await loadPotential();
+      if (!result.ok) {
+        const { cache, body } = send(result);
+        return reply.header("cache-control", cache).send(body);
+      }
+      return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({
+        ok: true, fetchedAt: result.fetchedAt, sourceUrl: result.sourceUrl,
+        ...result.data,
+        items: result.data.items.map((row) => ({ ...row, cover: localPoster(row.id) })),
+        empty: result.data.items.length === 0,
+        attribution: ATTRIBUTION, source: DEFAULT_SOURCE,
+      });
+    });
+
+    app.get("/api/drama-boards/tags", async (req, reply) => {
+      const board = String((req.query as { board?: string }).board || "hot");
+      const result = await loadTags(isBoardId(board) ? board : "hot");
+      if (!result.ok) {
+        const { cache, body } = send(result);
+        return reply.header("cache-control", cache).send(body);
+      }
+      return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({
+        ok: true, fetchedAt: result.fetchedAt, sourceUrl: result.sourceUrl,
+        board, ...result.data,
+        tags: result.data.tags.map(enrichTag),
+        rising: (result.data.rising ?? []).map(enrichTag),
+        falling: (result.data.falling ?? []).map(enrichTag),
+        empty: result.data.tags.length === 0,
+        attribution: ATTRIBUTION, source: DEFAULT_SOURCE,
+      });
+    });
+
+    app.get("/api/drama-boards/library", async (req, reply) => {
+      const q = String((req.query as { q?: string }).q || "").trim().slice(0, 80);
+      const page = Math.max(1, Number((req.query as { page?: string }).page) || 1);
+      const size = 40;
+      let items = loadCatalog();
+      if (q) items = items.filter((d) => d.title.includes(q) || d.tags.some((t) => t.includes(q)) || d.id.includes(q));
+      const start = (page - 1) * size;
+      return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({
+        ok: true, q, page, size, total: items.length, pages: Math.max(1, Math.ceil(items.length / size)),
+        items: items.slice(start, start + size),
+        attribution: ATTRIBUTION, source: DEFAULT_SOURCE,
+      });
+    });
+
+    app.get("/api/drama-boards/dramas/:id", async (req, reply) => {
+      const id = String((req.params as { id: string }).id || "").slice(0, 80);
+      const result = loadDrama(id);
+      if (!result.ok) {
+        const { cache, body } = send(result);
+        return reply.header("cache-control", cache).status(result.reason === "not_found" ? 404 : 200).send(body);
+      }
+      return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({
+        ok: true, fetchedAt: result.fetchedAt, sourceUrl: result.sourceUrl, ...result.data,
+        attribution: ATTRIBUTION, source: DEFAULT_SOURCE,
+      });
+    });
+
+    app.get("/api/drama-boards/actors", async (_req, reply) => {
+      const items = rankActors().filter((p) => p.rank != null).slice(0, 200);
+      return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({
+        ok: true, items, empty: items.length === 0, attribution: ATTRIBUTION, source: DEFAULT_SOURCE,
+      });
+    });
+
+    app.get("/api/drama-boards/actors/:id", async (req, reply) => {
+      const id = String((req.params as { id: string }).id || "").slice(0, 80);
+      const result = loadActor(id);
+      if (!result.ok) {
+        const { cache, body } = send(result);
+        return reply.header("cache-control", cache).status(result.reason === "not_found" ? 404 : 200).send(body);
+      }
+      return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({
+        ok: true, fetchedAt: result.fetchedAt, sourceUrl: result.sourceUrl, ...result.data,
+        attribution: ATTRIBUTION, source: DEFAULT_SOURCE,
+      });
+    });
+
+    app.get("/api/drama-boards/structure", async (_req, reply) => {
+      const result = loadLifecycle();
+      if (!result.ok) {
+        const { cache, body } = send(result);
+        return reply.header("cache-control", cache).send(body);
+      }
+      return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({
+        ok: true, fetchedAt: result.fetchedAt, sourceUrl: result.sourceUrl, ...((coverize(result.data) ?? {}) as Record<string, unknown>),
+        attribution: ATTRIBUTION, source: DEFAULT_SOURCE,
+      });
+    });
+
+    app.get("/api/drama-boards/journal", async (_req, reply) => {
+      const issues = listJournal();
+      return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({
+        ok: true, issues, empty: issues.length === 0, attribution: ATTRIBUTION, source: DEFAULT_SOURCE,
+      });
+    });
+
+    app.get("/api/drama-boards/journal/:slug", async (req, reply) => {
+      const slug = String((req.params as { slug: string }).slug || "");
+      const result = loadJournal(slug);
+      if (!result.ok) {
+        const { cache, body } = send(result);
+        return reply.header("cache-control", cache).status(result.reason === "not_found" ? 404 : 200).send(body);
+      }
+      return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({
+        ok: true, fetchedAt: result.fetchedAt, sourceUrl: result.sourceUrl, ...result.data,
+        attribution: ATTRIBUTION, source: DEFAULT_SOURCE,
+      });
+    });
+
+    app.get("/api/drama-boards/downloads", async (_req, reply) => {
+      const result = loadExports();
+      if (!result.ok) {
+        const { cache, body } = send(result);
+        return reply.header("cache-control", cache).send(body);
+      }
+      return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({
+        ok: true, fetchedAt: result.fetchedAt, sourceUrl: result.sourceUrl, ...result.data,
+        attribution: ATTRIBUTION, source: DEFAULT_SOURCE,
+      });
+    });
+
+    app.get("/api/drama-boards/about", async (_req, reply) => {
+      return reply.header("cache-control", "public, max-age=300, s-maxage=300").send(aboutPayload());
+    });
+  },
+  sitemap: {
+    entries: async () => {
+      const extras = [
+        { loc: "/boards", changefreq: "daily" as const, priority: 0.7 },
+        { loc: "/boards/lists", changefreq: "daily" as const, priority: 0.6 },
+        { loc: "/boards/lists/hot", changefreq: "daily" as const, priority: 0.5 },
+        { loc: "/boards/lists/real", changefreq: "daily" as const, priority: 0.5 },
+        { loc: "/boards/lists/ai", changefreq: "daily" as const, priority: 0.5 },
+        { loc: "/boards/lists/comic", changefreq: "daily" as const, priority: 0.5 },
+        { loc: "/boards/actors", changefreq: "daily" as const, priority: 0.5 },
+        { loc: "/boards/movers", changefreq: "daily" as const, priority: 0.5 },
+        { loc: "/boards/potential", changefreq: "daily" as const, priority: 0.5 },
+        { loc: "/boards/tags", changefreq: "daily" as const, priority: 0.5 },
+        { loc: "/boards/structure", changefreq: "weekly" as const, priority: 0.4 },
+        { loc: "/boards/library", changefreq: "daily" as const, priority: 0.4 },
+        { loc: "/boards/downloads", changefreq: "weekly" as const, priority: 0.3 },
+        { loc: "/boards/about", changefreq: "monthly" as const, priority: 0.3 },
+      ];
+      const dramas = loadCatalog().flatMap((d) => {
+        const detail = loadDrama(d.id);
+        if (!detail.ok || !dramaHasSubstance(detail.data)) return [];
+        return [{ loc: `/boards/dramas/${d.id}`, changefreq: "weekly" as const, priority: 0.3 }];
+      });
+      const actors = rankActors().filter((a) => a.rank != null).slice(0, 200).map((a) => ({ loc: `/boards/actors/${a.id}`, changefreq: "weekly" as const, priority: 0.3 }));
+      const journal = listJournal().map((j) => ({ loc: `/boards/journal/${j.slug}`, changefreq: "weekly" as const, priority: 0.3 }));
+      return [...extras, ...dramas, ...actors, ...journal];
+    },
+  },
+  llms: () => ({
+    pages: [
+      "/boards 短剧榜单总览（公开快照数据，不是实时排行）",
+      "/boards/lists 四个官方榜",
+      "/boards/actors 演员榜",
+      "/boards/movers 飙升与下滑",
+      "/boards/potential 潜力新剧",
+      "/boards/tags 题材冷热",
+      "/boards/structure 内容结构",
+      "/boards/library 剧集库",
+      "/boards/journal 观察期刊《短剧观察》",
+      "/boards/downloads 数据下载",
+      "/api/drama-boards/overview 已发布分析 JSON 的接口（不是默认页面数据）",
+    ],
+  }),
+  agent: {
+    pages: [
+      { ask: "红果短剧官方榜单最近一天的情况", where: "/boards" },
+    ],
+  },
+});

@@ -1,0 +1,24 @@
+{
+  "$comment": "百度实时搜索与 MSN topic 的候选线索入口。只保存标题/来源/时间/原文 URL/短摘要线索，核验出版方深链与绝对时间后再走既有 AI 导读，不搬运聚合页或原文全文，不宣称已获转载授权。robots.txt 记为条款风险事实，不是技术访问控制；用户在风险披露后要求直接接入。MSN 自动采集在本站专用短命隔离渲染容器中用官方 Playwright Chromium 渲染公开页，不附着 box 桌面浏览器，不用人工导入替代自动采集；遇验证码停止该源。",
+  "enabled": true,
+  "baiduLiveFetch": true,
+  "msnLiveFetch": true,
+  "msnImportEnabled": true,
+  "promoteToModel": true,
+  "intervalMinutes": 180,
+  "maxItemsPerRun": 8,
+  "requestTimeoutMs": 15000,
+  "minIntervalMs": 8000,
+  "verifiedSourceId": "clue-baidu-verified",
+  "robotsAndTerms": {
+    "baiduSearchPathAllowedByRobots": false,
+    "baiduLiveFetchLicense": "user-authorized-after-risk-disclosure-metadata-only",
+    "msnTopicPathAllowedByRobotsForStar": true,
+    "msnLiveFetchLicense": "unassessed-or-not-granted",
+    "capabilityVsLicense": "Public HTML (Baidu) and isolated Playwright render (MSN topic) run at low frequency after the operator accepted residual terms risk. This is not a license to republish Baidu, MSN, or publisher full text. Residual opt-out: set baiduLiveFetch or msnLiveFetch to false."
+  },
+  "entryUrls": {
+    "baiduRealtime": "https://m.baidu.com/sf/vsearch?pd=realtime&word=%E7%9F%AD%E5%89%A7%E8%B5%84%E8%AE%AF&tn=vsearch&sa=vs_ala_realtime&lid=6713413397007104840&ms=1&from=1024043p&atn=index",
+    "msnTopic": "https://www.msn.cn/zh-cn/channel/topic/%E8%B5%84%E8%AE%AF/tp-Y_77f04c37-b63e-46b4-a990-e926f7d129ff?ocid=BingNewsLanding&nsq=%e7%9f%ad%e5%89%a7%e8%b5%84%e8%ae%af"
+  }
+}

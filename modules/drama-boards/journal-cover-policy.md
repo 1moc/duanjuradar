@@ -1,0 +1,2 @@
+# Journal cover policy — 2026-11-25
+Publication is gated by valid dated copy and source facts, never by images. Use existing officially sourced cached covers when available. Confirmed source-without-cover entries stay present with no image. Temporary HTTP or download failures must be recorded as temporary failures, not source-without-cover; retain text and retry through the normal poster refresh. Never use a generated or another title’s cover. The journal assembler and publisher do not perform network image fetching. Existing poster refreshes remain enabled.

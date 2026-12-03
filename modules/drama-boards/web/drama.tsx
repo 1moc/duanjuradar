@@ -1,0 +1,417 @@
+import { useLoaderData } from "react-router";
+import { useEffect, useRef, useState } from "react";
+import { SEO_KEYWORDS, SITE } from "@aihot/site";
+import { cachedPage, loadOr404, pageHeaders } from "@aihot/web/lib/api.server";
+import { pageReuse } from "@aihot/web/lib/page-reuse";
+import { breadcrumbLd, pageMeta, webPageLd } from "@aihot/web/lib/seo";
+import { copyText } from "@aihot/web/lib/clipboard";
+import { PhoneBar, BarButton } from "@aihot/web/components/shell/PhoneBar";
+import { IntentLink } from "@aihot/web/components/ui/IntentLink";
+import { IconCopy } from "@aihot/web/components/icons";
+import type { Screen } from "@aihot/web/components/shell/screens";
+import { BOARD_NAMES, KIND_LABEL, formatWan } from "./format.ts";
+import { DataNote } from "./ui.tsx";
+import { SharePosterActions, SharePosterButton } from "./share-poster.tsx";
+import "./catalog-edition.css";
+
+export const handle: Screen = { tab: "/boards", name: "剧集" };
+export { pageHeaders as headers };
+export const { clientLoader, shouldRevalidate } = pageReuse<typeof loader>();
+
+type Credit = { id: string; name: string; role: string | null; portrait: string | null };
+type Related = { id: string; title: string; reason: "cast" | "tag"; poster: string | null };
+type Point = { date?: string; heat?: number; fav?: number; like?: number; rating?: number; ranks?: Record<string, number> };
+type Drama = {
+  ok: true;
+  id: string;
+  title: string;
+  url: string | null;
+  watch_url?: string | null;
+  kind?: string | null;
+  meta: {
+    tags: string[];
+    detail_tags?: string[];
+    synopsis?: string | null;
+    cover?: string | null;
+    first_visible?: string | null;
+    episodes?: number | null;
+    first_seen?: string | null;
+    last_seen?: string | null;
+  };
+  best_ranks: Record<string, number>;
+  ranks?: Record<string, number>;
+  metrics?: { heat: number | null; fav: number | null; like: number | null; rating: number | null };
+  latest: Record<string, unknown>;
+  points: Point[];
+  credits?: Credit[];
+  related?: Related[];
+  fetchedAt?: string;
+  date?: string | null;
+};
+
+
+function realSynopsis(value?: string | null): string | null {
+  const text = value?.replace(/\s+/g, " ").trim() ?? "";
+  if (!text || text === "STORY" || text === "本剧暂无公开简介。" || text === "暂无简介") return null;
+  return text;
+}
+
+function dramaHasSubstance(data: Drama): boolean {
+  return Boolean(realSynopsis(data.meta.synopsis) || (data.credits?.length ?? 0) > 0);
+}
+
+function tvSeriesLd(data: Drama) {
+  const synopsis = realSynopsis(data.meta.synopsis);
+  const actors = (data.credits ?? []).filter((c) => c.name);
+  if (!synopsis && !actors.length) return null;
+  return {
+    "@context": "https://schema.org",
+    "@type": "TVSeries",
+    name: data.title,
+    ...(synopsis ? { description: synopsis } : {}),
+    ...(data.meta.cover ? { image: data.meta.cover } : {}),
+    ...(data.meta.episodes != null ? { numberOfEpisodes: data.meta.episodes } : {}),
+    ...(data.meta.first_visible ? { datePublished: data.meta.first_visible } : {}),
+    ...(data.meta.tags.length ? { genre: data.meta.tags } : {}),
+    ...(actors.length ? { actor: actors.map((c) => ({
+      "@type": "Person",
+      name: c.name,
+    })) } : {}),
+  };
+}
+
+export async function loader({ request, params }: { request: Request; params: { id: string } }) {
+  const data = await loadOr404<Drama>(`/api/drama-boards/dramas/${encodeURIComponent(params.id)}`, { signal: request.signal });
+  return cachedPage(60, data);
+}
+
+export function meta({ loaderData }: { loaderData?: Drama }) {
+  if (!loaderData) return [{ title: `${SITE.name}` }, { name: "robots", content: "noindex" }];
+  const synopsis = realSynopsis(loaderData.meta.synopsis);
+  const desc = (synopsis || `${loaderData.title}的公开快照条目，含已发布排名与标签。不是实时排行，也不表示本站评分。`).replace(/\s+/g, " ").slice(0, 160);
+  const series = tvSeriesLd(loaderData);
+  return pageMeta({
+    title: `${loaderData.title} · 剧集`,
+    description: desc,
+    path: `/boards/dramas/${loaderData.id}`,
+    keywords: SEO_KEYWORDS.library,
+    type: "website",
+    noindex: !dramaHasSubstance(loaderData),
+    jsonLd: [
+      webPageLd({ path: `/boards/dramas/${loaderData.id}`, name: `${loaderData.title} · 剧集`, description: desc, keywords: SEO_KEYWORDS.library }),
+      breadcrumbLd([
+        { name: SITE.name, path: "/" },
+        { name: "短剧榜单", path: "/boards" },
+        { name: "短剧库", path: "/boards/library" },
+        { name: loaderData.title, path: `/boards/dramas/${loaderData.id}` },
+      ]),
+      {
+        "@context": "https://schema.org",
+        "@type": "WebPage",
+        name: loaderData.title,
+        url: undefined,
+        description: desc,
+        isBasedOn: loaderData.url || undefined,
+      },
+      ...(series ? [series] : []),
+    ],
+  });
+}
+
+const RANK_LABEL: Record<string, string> = { hot: "综合榜", real: "真人榜", ai: "AI榜", comic: "漫剧榜" };
+
+function verifiedHongguoLink(value?: string | null) {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && (url.hostname === "hongguoduanju.com" || url.hostname.endsWith(".hongguoduanju.com"))
+      && !url.username && !url.password && !url.port ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+export default function DramaDetailPage() {
+  const data = useLoaderData<typeof loader>();
+  const [copied, setCopied] = useState(false);
+  const [coverFailed, setCoverFailed] = useState(false);
+  const watch = verifiedHongguoLink(data.watch_url);
+  const kind = data.kind ? (KIND_LABEL[data.kind] ?? data.kind) : null;
+  const metrics = data.metrics ?? { heat: null, fav: null, like: null, rating: null };
+  const kpis: Array<[string, string, string]> = [
+    ["最近热度", formatWan(metrics.heat).value, formatWan(metrics.heat).unit],
+    ["累计收藏", formatWan(metrics.fav).value, formatWan(metrics.fav).unit],
+    ["累计点赞", formatWan(metrics.like).value, formatWan(metrics.like).unit],
+    ["平台评分", metrics.rating != null && Number.isFinite(metrics.rating) ? metrics.rating.toFixed(1) : "—", ""],
+  ];
+  const boardKeys = ["hot", "real", "ai", "comic"] as const;
+  const current = data.ranks ?? {};
+  const credits = data.credits ?? [];
+  const snapshotDate = data.date ?? data.meta.last_seen ?? null;
+  async function copyLink() {
+    await copyText(window.location.href);
+    setCopied(true);
+  }
+  const metaLine = [kind, data.meta.episodes != null ? `${data.meta.episodes} 集` : null, data.meta.first_visible ? `${data.meta.first_visible} 上线` : null].filter(Boolean).join("　/　");
+  return (
+    <div className="dc-detail pb-10">
+      <PhoneBar
+        back={{ to: "/boards/library", label: "短剧库" }}
+        title={data.title}
+        actions={<SharePosterActions src={`/og/boards/dramas/${encodeURIComponent(data.id)}.png`} title={data.title} fileName={`短剧雷达-${data.title}.png`} extraBar={<BarButton label={copied ? "已复制" : "复制链接"} onClick={copyLink}><IconCopy size={20} /></BarButton>} />}
+      />
+      <div className="dj-crumb dc-detail-crumb pt-3 lg:pt-1">
+        <span>
+          <IntentLink to="/boards">短剧榜单</IntentLink>
+          <span> / </span>
+          <IntentLink to="/boards/library">短剧库</IntentLink>
+          <span> / </span>
+          <span>剧集详情</span>
+        </span>
+        {snapshotDate ? <span className="dc-count">快照日期 · <time dateTime={snapshotDate}>{snapshotDate}</time></span> : null}
+      </div>
+      <section className="dc-detail-hero">
+        <div className="dc-detail-cover">
+          {data.meta.cover && !coverFailed ? (
+            <img src={data.meta.cover} alt={`${data.title}的海报`} width={135} height={180} decoding="async" referrerPolicy="no-referrer" onError={() => setCoverFailed(true)} />
+          ) : (
+            <span className="dc-cover-placeholder" aria-hidden="true">暂无海报</span>
+          )}
+        </div>
+        <div className="min-w-0">
+          <p className="dc-kicker">DRAMA PROFILE / 公开快照</p>
+          <h1 data-page-title="">{data.title}</h1>
+          {metaLine ? <p className="metadata">{metaLine}</p> : null}
+          <div className="dc-detail-tags">
+            {data.meta.tags.map((tag) => <span key={tag}>{tag}</span>)}
+            {(data.meta.detail_tags ?? []).filter((t) => !data.meta.tags.includes(t)).slice(0, 6).map((tag) => <span key={tag}>{tag}</span>)}
+          </div>
+          <div className="dc-detail-actions">
+            {watch ? (
+              <a className="dc-watch" href={watch} target="_blank" rel="noopener noreferrer" data-watch-cta="">
+                <img src="/boards-app/assets/hongguo-app-logo.png" width={20} height={20} alt="红果短剧" />
+                去红果观看
+              </a>
+            ) : (
+              <p>暂无已收录的红果观看链接</p>
+            )}
+            <span className="hidden lg:inline-flex items-center"><SharePosterButton src={`/og/boards/dramas/${encodeURIComponent(data.id)}.png`} title={data.title} fileName={`短剧雷达-${data.title}.png`} /></span>
+            {credits.length > 0 ? <a className="dc-cast-jump" href="#cast">演员表（{credits.length}）</a> : null}
+          </div>
+        </div>
+      </section>
+      <dl className="dc-detail-kpis">
+        {kpis.map(([label, value, unit]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd><strong>{value}</strong>{unit ? <small>{unit}</small> : null}</dd>
+            <span>{value === "—" ? "快照未提供" : "平台快照"}</span>
+          </div>
+        ))}
+      </dl>
+      <div className="dc-detail-body">
+        <section className="dj-panel">
+          <TrendChart points={data.points} />
+        </section>
+        <div className="dc-detail-side">
+        <section className="dj-panel">
+          <div className="dj-brandline"><h2>榜单记录</h2><span className="small-en">RECORD</span></div>
+          <table className="dj-rank-record">
+            <thead><tr><th>榜单</th><th>本期</th><th>最好</th><th>在榜</th></tr></thead>
+            <tbody>
+              {boardKeys.map((key) => {
+                const days = data.points.filter((p) => Number.isFinite(p.ranks?.[key])).length;
+                const now = current[key];
+                const best = data.best_ranks[key];
+                return (
+                  <tr key={key}>
+                    <td><IntentLink to={`/boards/lists/${key}`}>{BOARD_NAMES[key] ?? key}</IntentLink></td>
+                    <td><b>{now != null ? `#${now}` : "—"}</b></td>
+                    <td>{best != null ? `#${best}` : "—"}</td>
+                    <td>{days} 期</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
+        <section className="dj-panel">
+          <div className="dj-brandline"><h2>剧情简介</h2><span className="small-en">STORY</span></div>
+          <p>{data.meta.synopsis || "本剧暂无公开简介。"}</p>
+        </section>
+        </div>
+      </div>
+      <div className="dj-dossier">
+        <section id="cast" className="dj-panel">
+          <div className="dj-brandline"><h2>演员与角色</h2><IntentLink to="/boards/actors">查看演员榜</IntentLink></div>
+          {credits.length ? (
+            <div className="dj-credit-grid">
+              {credits.map((c) => (
+                <IntentLink key={c.id} to={`/boards/actors/${encodeURIComponent(c.id)}`} className="dj-credit-entry">
+                  {c.portrait ? <img src={c.portrait} alt={`${c.name}的照片`} /> : <span className="dj-face">{c.name.slice(0, 1)}</span>}
+                  <div><b>{c.name}</b><small>{c.role ? `饰 ${c.role}` : "参演"}</small></div>
+                </IntentLink>
+              ))}
+            </div>
+          ) : <p>快照里暂无演员署名。</p>}
+        </section>
+        <section className="dj-panel">
+          <h2>相关短剧</h2>
+          {(data.related ?? []).length ? (
+            <div className="dj-related mt-3">
+              {data.related!.map((r) => (
+                <IntentLink key={r.id} to={`/boards/dramas/${encodeURIComponent(r.id)}`}>
+                  <small>{r.reason === "cast" ? "同演员" : "同题材"}</small>
+                  <b>{r.title}</b>
+                </IntentLink>
+              ))}
+            </div>
+          ) : <p className="mt-2">快照里没有可对照的关联作品。</p>}
+        </section>
+      </div>
+      <div className="mt-4 hidden lg:block">
+        <button type="button" onClick={copyLink} className="text-ui-label text-ink-3 hover:text-ink">{copied ? "链接已复制" : "复制本页链接"}</button>
+      </div>
+      <DataNote date={snapshotDate} />
+    </div>
+  );
+}
+
+function TrendChart({ points }: { points: Point[] }) {
+  const [field, setField] = useState<"heat" | "fav" | "rank">("heat");
+  const [selectedBoard, setBoard] = useState("hot");
+  const observed = points.filter((p) => p.date && Number.isFinite(Date.parse(p.date))).sort((a, b) => Date.parse(a.date!) - Date.parse(b.date!));
+  const boardOptions = Object.entries(RANK_LABEL).filter(([k]) => observed.some((p) => Number.isFinite(p.ranks?.[k])));
+  const board = boardOptions.some(([key]) => key === selectedBoard) ? selectedBoard : (boardOptions[0]?.[0] ?? "hot");
+  const records = observed.filter((p) => Number.isFinite(field === "rank" ? p.ranks?.[board] : p[field]));
+  const single = records.length === 1 ? records[0] : null;
+  const singleMetric = single && field !== "rank" ? formatWan(single[field]) : null;
+  const value = singleMetric ? `${singleMetric.value} ${singleMetric.unit}`.trim() : single ? `第 ${single.ranks?.[board]} 名` : null;
+  return (
+    <>
+      <div className="dj-brandline dj-sect dc-trend-head">
+        <h2>历史趋势</h2>
+        <div className="dj-pills" role="group" aria-label="历史趋势指标">
+          {(["heat", "fav", "rank"] as const).map((f) => (
+            <button key={f} type="button" data-field={f} aria-pressed={field === f} onClick={() => setField(f)}>
+              {f === "heat" ? "热度" : f === "fav" ? "收藏" : "名次"}
+            </button>
+          ))}
+        </div>
+      </div>
+      {field === "rank" && boardOptions.length > 0 && (
+        <div className="mb-2">
+          <label className="text-ui-caption text-ink-3">
+            查看榜单{" "}
+            <select aria-label="名次趋势榜单" value={board} onChange={(e) => setBoard(e.target.value)}>
+              {boardOptions.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </select>
+          </label>
+        </div>
+      )}
+      {single ? (
+        <>
+          <p className="dc-trend-note">已收录 1 期，暂无法比较趋势。</p>
+          <div className="dc-trend-single">
+            <strong>{value}</strong><i aria-hidden="true" /><time dateTime={single.date}>{single.date}</time>
+          </div>
+        </>
+      ) : records.length ? (
+        <ChartCanvas points={field === "rank" ? observed : records} field={field} board={board} />
+      ) : (
+        <p className="dc-trend-note">暂无可比较的{field === "heat" ? "热度" : field === "fav" ? "收藏" : "名次"}记录。</p>
+      )}
+    </>
+  );
+}
+
+function ChartCanvas({ points, field, board }: { points: Point[]; field: "heat" | "fav" | "rank"; board: string }) {
+  const [note, setNote] = useState("暂无记录");
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    const redraw = () => drawTrend(node, points, field, board, setNote);
+    redraw();
+    const ro = new ResizeObserver(redraw);
+    ro.observe(node);
+    return () => ro.disconnect();
+  }, [points, field, board]);
+  return (
+    <>
+      <canvas role="img" aria-label={`${field === "heat" ? "热度" : field === "fav" ? "收藏" : "名次"}历史趋势`} className="dj-chart" ref={ref} />
+      <div className="dj-chartnote">{note}</div>
+    </>
+  );
+}
+
+function drawTrend(canvas: HTMLCanvasElement, points: Point[], field: "heat" | "fav" | "rank", board: string, setNote: (s: string) => void) {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const w = canvas.clientWidth || 640, h = canvas.clientHeight || 240, ratio = window.devicePixelRatio || 1;
+  canvas.width = w * ratio; canvas.height = h * ratio; ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  const theme = getComputedStyle(canvas);
+  const ink = theme.getPropertyValue("--dj-ink-3").trim() || "#5e6b5d";
+  const line = theme.getPropertyValue("--dj-rule").trim() || theme.getPropertyValue("--dj-line").trim() || "#dce2d6";
+  const paper = theme.getPropertyValue("--dj-paper").trim() || "transparent";
+  ctx.fillStyle = paper;
+  ctx.fillRect(0, 0, w, h);
+  if (field === "rank") {
+    const records = points.filter((p) => Number.isFinite(p.ranks?.[board]) && p.date);
+    if (!records.length) { setNote("暂无历史名次"); return; }
+    setNote(`${RANK_LABEL[board] ?? board} · ${records.length} 期有名次 · 第 1 名在上，未上榜日期留空`);
+    const first = Date.parse(points[0]?.date ?? records[0]!.date!);
+    const last = Date.parse(points.at(-1)?.date ?? records.at(-1)!.date!);
+    const left = 40, right = w - 22, top = 15, bottom = h - 25;
+    const worst = Math.max(...records.map((p) => p.ranks![board]!));
+    const step = worst <= 10 ? 3 : worst <= 25 ? 8 : worst <= 50 ? 17 : 33;
+    const x = (p: Point) => last === first ? (left + right) / 2 : left + (Date.parse(p.date!) - first) / (last - first) * (right - left);
+    const y = (rank: number) => top + (rank - 1) / (step * 3) * (bottom - top);
+    ctx.font = "12px Menlo,monospace";
+    for (let i = 0; i < 4; i++) {
+      const rank = 1 + i * step;
+      ctx.fillStyle = ink; ctx.fillText("#" + rank, 0, y(rank) + 4);
+      ctx.beginPath(); ctx.moveTo(left, y(rank)); ctx.lineTo(right, y(rank)); ctx.strokeStyle = line; ctx.stroke();
+    }
+    let previous: Point | null = null;
+    for (const p of records) {
+      const px = x(p), py = y(p.ranks![board]!);
+      if (previous && previous.date && Date.parse(p.date!) - Date.parse(previous.date) === 86400000) {
+        ctx.beginPath(); ctx.moveTo(x(previous), y(previous.ranks![board]!)); ctx.lineTo(px, py); ctx.strokeStyle = "#537534"; ctx.lineWidth = 2.5; ctx.stroke();
+      }
+      ctx.beginPath(); ctx.arc(px, py, 3, 0, Math.PI * 2); ctx.fillStyle = "#496a30"; ctx.fill();
+      previous = p;
+    }
+    ctx.textAlign = "center"; ctx.fillStyle = ink;
+    for (const p of [points[0], points.at(-1)]) if (p?.date) ctx.fillText(p.date.slice(5), x(p), h - 3);
+    return;
+  }
+  const pts = points.filter((p) => Number.isFinite(p[field]) && p.date);
+  const label = field === "heat" ? "热度" : "收藏";
+  if (!pts.length) { setNote("暂无" + label + "记录"); return; }
+  setNote(`${pts[0]!.date} 至 ${pts.at(-1)!.date} · ${pts.length} 个观测值`);
+  const vals = pts.map((p) => (p[field] as number) / 10000);
+  const low = Math.min(...vals), high = Math.max(...vals);
+  const pad = Math.max((high - low) * 0.16, high * 0.005, 0.1);
+  const min = Math.max(0, low - pad), max = high + pad;
+  const left = 54, right = w - 16, top = 13, bottom = h - 26;
+  const a = Date.parse(pts[0]!.date!), b = Date.parse(pts.at(-1)!.date!);
+  const xy = pts.map((p, i) => [b === a ? (left + right) / 2 : left + (right - left) * (Date.parse(p.date!) - a) / (b - a), bottom - (vals[i]! - min) * (bottom - top) / (max - min)] as const);
+  ctx.font = "12px Menlo, monospace"; ctx.fillStyle = ink;
+  for (let i = 0; i < 4; i++) {
+    const y = top + (bottom - top) * i / 3;
+    ctx.strokeStyle = line; ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(right, y); ctx.stroke();
+    ctx.fillText(Math.round(max - (max - min) * i / 3) + "万", 0, y + 4);
+  }
+  ctx.beginPath(); xy.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+  ctx.lineTo(xy.at(-1)![0], bottom); ctx.lineTo(xy[0]![0], bottom); ctx.closePath();
+  const grad = ctx.createLinearGradient(0, top, 0, bottom);
+  grad.addColorStop(0, "#9bb84b75"); grad.addColorStop(1, "#bbcd8e14");
+  ctx.fillStyle = grad; ctx.fill();
+  ctx.beginPath(); xy.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+  ctx.strokeStyle = "#547536"; ctx.lineWidth = 2.5; ctx.stroke();
+  for (const [x, y] of xy) { ctx.beginPath(); ctx.arc(x, y, 2.8, 0, Math.PI * 2); ctx.fillStyle = "#506e37"; ctx.fill(); }
+  ctx.textAlign = "center"; ctx.fillStyle = ink;
+  for (const i of new Set([0, Math.floor((pts.length - 1) / 2), pts.length - 1])) ctx.fillText(pts[i]!.date!.slice(5), xy[i]![0], h - 4);
+}
+

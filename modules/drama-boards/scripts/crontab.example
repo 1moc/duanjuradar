@@ -1,0 +1,15 @@
+# 短剧雷达榜单日更（主机任务，Asia/Shanghai）
+# 安装前请确认：
+#   DUANJU_RADAR_ROOT=/opt/duanjuradar
+#   RADAR_ROOT=/opt/duanjuradar/boards-radar
+#   日志 /opt/duanjuradar/var/boards-update/daily-update.log
+# 不要与 10:00–10:30 的核验 routine 并行再开一次 collect。
+# 新门槛：官方封面未缓存完不发布新榜；期刊须模型编写并校验后才发布。详见 OPS.md。
+# 预算午夜恢复 routine 已存在，不要再加一条 app routine。
+SHELL=/bin/bash
+CRON_TZ=Asia/Shanghai
+25 10 * * * DUANJU_RADAR_ROOT=/opt/duanjuradar RADAR_ROOT=/opt/duanjuradar/boards-radar /opt/duanjuradar/modules/drama-boards/scripts/daily_update.sh >> /opt/duanjuradar/var/boards-update/cron.log 2>&1
+40 11 * * * DUANJU_RADAR_ROOT=/opt/duanjuradar RADAR_ROOT=/opt/duanjuradar/boards-radar /opt/duanjuradar/modules/drama-boards/scripts/daily_update.sh >> /opt/duanjuradar/var/boards-update/cron.log 2>&1
+10 14 * * * DUANJU_RADAR_ROOT=/opt/duanjuradar RADAR_ROOT=/opt/duanjuradar/boards-radar /opt/duanjuradar/modules/drama-boards/scripts/daily_update.sh >> /opt/duanjuradar/var/boards-update/cron.log 2>&1
+0 17 * * * DUANJU_RADAR_ROOT=/opt/duanjuradar RADAR_ROOT=/opt/duanjuradar/boards-radar /opt/duanjuradar/modules/drama-boards/scripts/daily_update.sh >> /opt/duanjuradar/var/boards-update/cron.log 2>&1
+0 21 * * * DUANJU_RADAR_ROOT=/opt/duanjuradar RADAR_ROOT=/opt/duanjuradar/boards-radar /opt/duanjuradar/modules/drama-boards/scripts/daily_update.sh >> /opt/duanjuradar/var/boards-update/cron.log 2>&1

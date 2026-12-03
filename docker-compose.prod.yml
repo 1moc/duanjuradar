@@ -1,0 +1,152 @@
+# Server-side production compose for /opt/duanjuradar on 154.94.224.207.
+# Low-interference: official images only, no on-server image build, no aigazz
+# images/networks/volumes/databases, web published only at 127.0.0.1:13000.
+# Do not run docker system prune. Do not start Caddy.
+
+name: duanjuradar
+
+x-app: &app
+  image: node:24-trixie-slim
+  working_dir: /app
+  user: "1000:1000"
+  restart: unless-stopped
+  mem_limit: 192m
+  memswap_limit: 192m
+  cpus: "0.40"
+  env_file: .env
+  volumes:
+    - /opt/duanjuradar:/app
+    - data:/data
+
+x-backend-env: &backend-env
+  NODE_ENV: production
+  NODE_OPTIONS: --max-old-space-size=144
+  DATABASE_URL: postgres://duanjuradar:${POSTGRES_PASSWORD}@db:5432/duanjuradar
+  AIHOT_DATA_DIR: /data
+  API_BASE_URL: http://api:3001
+  INGEST_RATE_LIMIT: ${INGEST_RATE_LIMIT:-10}
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: "0.35"
+    environment:
+      POSTGRES_USER: duanjuradar
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: duanjuradar
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U duanjuradar -d duanjuradar"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    # Not published to the host.
+
+  setup:
+    <<: *app
+    restart: "no"
+    mem_limit: 192m
+    memswap_limit: 192m
+    environment:
+      <<: *backend-env
+    command: ["sh", "-c", "node scripts/migrate.ts && node scripts/seed.ts"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *app
+    # Share posters/OG cards run satori+sharp (libvips) in-process. Under 192m the API cgroup
+    # was OOM-killed (dmesg 2026-11-24, libvips worker), and /og/posters/*.png returned 502
+    # "api unavailable". 512m is only for this service; web/setup stay on the 192m x-app default.
+    mem_limit: 512m
+    memswap_limit: 512m
+    environment:
+      <<: *backend-env
+      # Cold posters render in a short-lived child (heap 224). The API itself only reads
+      # cached PNGs and must leave headroom in the 512m cgroup for that child.
+      NODE_OPTIONS: --max-old-space-size=192
+      API_HOST: 0.0.0.0
+      API_PORT: "3001"
+    command: ["node", "apps/api/src/main.ts"]
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    # API is internal to the compose network only.
+
+  worker:
+    <<: *app
+    # Same node:24-trixie-slim base as api/web, plus this site's isolated Python 3.13
+    # (journal assembler). Built from duanjuradar-python:3.13 with a python symlink only.
+    # Does not replace host Python, and is not used by clue-renderer.
+    image: duanjuradar-worker:20261123
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: "0.50"
+    environment:
+      <<: *backend-env
+      NODE_OPTIONS: --max-old-space-size=192
+    command: ["node", "apps/worker/src/main.ts"]
+    stop_grace_period: 515s
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+
+  web:
+    <<: *app
+    environment:
+      NODE_ENV: production
+      NODE_OPTIONS: --max-old-space-size=144
+      API_BASE_URL: http://api:3001
+      SITE_URL: ${SITE_URL:?set SITE_URL to https://duanjuradar.com}
+      TRUST_PROXY: ${TRUST_PROXY:-true}
+      AIHOT_RELEASE: ${AIHOT_RELEASE:-radar-boards-20261123}
+      WEB_HOST: 0.0.0.0
+      WEB_PORT: "3000"
+    command: ["node", "apps/web/server.ts"]
+    ports:
+      - "127.0.0.1:13000:3000"
+    depends_on:
+      api:
+        condition: service_started
+
+  # Short-lived isolated renderer. Never started by default `up -d`.
+  # Start only via: docker compose --profile clue-renderer run --rm --no-deps clue-renderer
+  clue-renderer:
+    image: duanjuradar-renderer:20261123
+    profiles: ["clue-renderer"]
+    working_dir: /app
+    user: "1000:1000"
+    restart: "no"
+    mem_limit: 768m
+    memswap_limit: 768m
+    cpus: "0.50"
+    pids_limit: 80
+    shm_size: 256m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    env_file: .env
+    environment:
+      <<: *backend-env
+      NODE_ENV: production
+      NODE_OPTIONS: --max-old-space-size=384
+      NODE_PATH: /usr/local/lib/node_modules
+      CLUE_RENDERER: "true"
+      AIHOT_DATA_DIR: /data
+    volumes:
+      - /opt/duanjuradar:/app
+      - data:/data
+    command: ["node", "industry/renderer/run-job.mjs"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db: {}
+  data: {}

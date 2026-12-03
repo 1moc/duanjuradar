@@ -1,0 +1,186 @@
+{
+  "date": "2026-11-22",
+  "prev_date": "2026-11-21",
+  "boards": {
+    "hot": {
+      "label": "热播榜",
+      "date": "2026-11-22",
+      "prev_date": "2026-11-21",
+      "rows": [
+        {
+          "id": "test-1",
+          "rank": 1,
+          "delta": null,
+          "badge": "new",
+          "streak": 1,
+          "best": 1,
+          "days_on": 1,
+          "first_on": "2026-11-22",
+          "title": "测试剧甲",
+          "tags": [
+            "玄幻"
+          ],
+          "status_tags": [
+            "新剧"
+          ],
+          "heat": 100000000,
+          "fav": 1000,
+          "like": 2000,
+          "review_count": 10,
+          "age_days": 1,
+          "is_new": true,
+          "episodes": 10,
+          "kind": "comic"
+        },
+        {
+          "id": "test-2",
+          "rank": 2,
+          "delta": 3,
+          "badge": null,
+          "streak": 5,
+          "best": 1,
+          "days_on": 5,
+          "first_on": "2026-11-18",
+          "title": "测试剧乙",
+          "tags": [
+            "都市"
+          ],
+          "status_tags": [],
+          "heat": 50000000,
+          "fav": 800,
+          "like": 900,
+          "review_count": 5,
+          "age_days": 20,
+          "is_new": false,
+          "episodes": 40,
+          "kind": "real"
+        }
+      ],
+      "dropped": [
+        {
+          "id": "test-3",
+          "last_rank": 8,
+          "title": "测试剧丙"
+        }
+      ],
+      "summary": {
+        "count": 2,
+        "total_heat": 150000000,
+        "new_entries": 1,
+        "back_entries": 0,
+        "dropped": 1,
+        "new_dramas": 1,
+        "median_age": 10,
+        "top_tags": [
+          "玄幻",
+          "都市"
+        ]
+      }
+    },
+    "real": {
+      "label": "真人剧热播榜",
+      "date": "2026-11-22",
+      "prev_date": "2026-11-21",
+      "rows": [
+        {
+          "id": "test-2",
+          "rank": 1,
+          "delta": 0,
+          "badge": null,
+          "streak": 2,
+          "best": 1,
+          "days_on": 2,
+          "first_on": "2026-11-21",
+          "title": "测试剧乙",
+          "tags": [
+            "都市"
+          ],
+          "status_tags": [],
+          "heat": 50000000,
+          "fav": 800,
+          "like": 900,
+          "review_count": 5,
+          "age_days": 20,
+          "is_new": false,
+          "episodes": 40,
+          "kind": "real"
+        }
+      ],
+      "dropped": [],
+      "summary": {
+        "count": 1,
+        "total_heat": 50000000,
+        "new_entries": 0,
+        "back_entries": 0,
+        "dropped": 0,
+        "new_dramas": 0,
+        "median_age": 20,
+        "top_tags": [
+          "都市"
+        ]
+      }
+    },
+    "ai": {
+      "label": "AI剧热播榜",
+      "date": "2026-11-22",
+      "prev_date": "2026-11-21",
+      "rows": [],
+      "dropped": [],
+      "summary": {
+        "count": 0,
+        "total_heat": 0,
+        "new_entries": 0,
+        "back_entries": 0,
+        "dropped": 0,
+        "new_dramas": 0,
+        "median_age": 0,
+        "top_tags": []
+      }
+    },
+    "comic": {
+      "label": "漫剧热播榜",
+      "date": "2026-11-22",
+      "prev_date": "2026-11-21",
+      "rows": [
+        {
+          "id": "test-1",
+          "rank": 1,
+          "delta": null,
+          "badge": "new",
+          "streak": 1,
+          "best": 1,
+          "days_on": 1,
+          "first_on": "2026-11-22",
+          "title": "测试剧甲",
+          "tags": [
+            "玄幻"
+          ],
+          "status_tags": [
+            "新剧"
+          ],
+          "heat": 100000000,
+          "fav": 1000,
+          "like": 2000,
+          "review_count": 10,
+          "age_days": 1,
+          "is_new": true,
+          "episodes": 10,
+          "kind": "comic"
+        }
+      ],
+      "dropped": [],
+      "summary": {
+        "count": 1,
+        "total_heat": 100000000,
+        "new_entries": 1,
+        "back_entries": 0,
+        "dropped": 0,
+        "new_dramas": 1,
+        "median_age": 1,
+        "top_tags": [
+          "玄幻"
+        ]
+      }
+    }
+  }
+}

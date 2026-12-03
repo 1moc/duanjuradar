@@ -1,0 +1,30 @@
+#!/bin/bash
+# Run a Python 3.11+ interpreter in this site's isolated image.
+# Used for drama-radar collect/build and cover fill. Does not change system Python.
+set -euo pipefail
+IMAGE="${DUANJU_RADAR_PYTHON_IMAGE:-duanjuradar-python:3.13}"
+ROOT="${DUANJU_RADAR_ROOT:-/opt/duanjuradar}"
+if ! command -v docker >/dev/null 2>&1; then
+  echo "radar-python: docker is required to run $IMAGE" >&2
+  exit 127
+fi
+if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
+  echo "radar-python: image $IMAGE is not built; install it before collect/build" >&2
+  exit 127
+fi
+cwd="$(pwd)"
+vols=(-v "$ROOT:$ROOT:rw")
+case "$cwd" in
+  "$ROOT"|"$ROOT"/*) ;;
+  *) vols+=(-v "$cwd:$cwd:rw") ;;
+esac
+exec docker run --rm \
+  "${vols[@]}" \
+  -w "$cwd" \
+  -e "DUANJU_RADAR_ROOT=$ROOT" \
+  -e "RADAR_ROOT=${RADAR_ROOT:-$ROOT/boards-radar}" \
+  -e "LANG=C.UTF-8" \
+  -e "LC_ALL=C.UTF-8" \
+  -e "PYTHONUNBUFFERED=1" \
+  "$IMAGE" \
+  python3 "$@"

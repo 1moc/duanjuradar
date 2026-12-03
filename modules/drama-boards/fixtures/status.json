@@ -1,0 +1,41 @@
+{
+  "source": "hongguo",
+  "label": "红果短剧",
+  "latest_date": "2026-11-22",
+  "fetched_at": "2026-11-22T10:11:27Z",
+  "stale": false,
+  "first_date": "2026-10-13",
+  "history_days": 41,
+  "dates": [
+    "2026-11-21",
+    "2026-11-22"
+  ],
+  "boards": {
+    "hot": {
+      "label": "热播榜",
+      "label_date": "2026-11-22",
+      "count": 2
+    },
+    "real": {
+      "label": "真人剧热播榜",
+      "label_date": "2026-11-22",
+      "count": 1
+    },
+    "ai": {
+      "label": "AI剧热播榜",
+      "label_date": "2026-11-22",
+      "count": 1
+    },
+    "comic": {
+      "label": "漫剧热播榜",
+      "label_date": "2026-11-22",
+      "count": 1
+    }
+  },
+  "tracked": 3,
+  "requests": 10,
+  "errors": [],
+  "error_count": 0,
+  "watchlist": [],
+  "generated_at": "2026-11-22T10:11:27Z"
+}

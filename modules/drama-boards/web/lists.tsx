@@ -1,0 +1,245 @@
+import { useLoaderData } from "react-router";
+import { useMemo, useState } from "react";
+import { SEO_KEYWORDS, SITE } from "@aihot/site";
+import { apiGet, cachedPage, pageHeaders } from "@aihot/web/lib/api.server";
+import { pageReuse } from "@aihot/web/lib/page-reuse";
+import { breadcrumbLd, pageMeta, webPageLd } from "@aihot/web/lib/seo";
+import { PhoneBar } from "@aihot/web/components/shell/PhoneBar";
+import { IntentLink } from "@aihot/web/components/ui/IntentLink";
+import type { Screen } from "@aihot/web/components/shell/screens";
+import { redirect } from "react-router";
+import { formatDelta, formatHeat } from "./format.ts";
+import {
+  BoardDateLine, DataNote, EditionHead, FailureState, padRank, Subnav, Switcher, VacantState, errorPayload, isFailure, type Failure,
+} from "./ui.tsx";
+import { SharePosterButton, SharePosterActions } from "./share-poster.tsx";
+
+export const handle: Screen = { tab: "/boards", name: "红果榜单" };
+export { pageHeaders as headers };
+export const { clientLoader, shouldRevalidate } = pageReuse<typeof loader>();
+
+type Board = {
+  id: string;
+  label: string;
+  date: string | null;
+  prev_date: string | null;
+  rows: Array<{
+    id: string; rank: number; title: string; heat?: number; delta?: number | null;
+    badge?: string | null; is_new?: boolean; tags?: string[]; days_on?: number; fav?: number; cover?: string | null; like?: number;
+  }>;
+  dropped: Array<{ id?: string; last_rank?: number; title: string }>;
+  summary: { count: number; new_entries?: number; dropped?: number };
+};
+
+type ListsOk = {
+  ok: true;
+  fetchedAt: string;
+  sourceUrl: string;
+  date: string | null;
+  prev_date: string | null;
+  board: Board;
+  boardIds: Array<{ id: string; label: string; count: number }>;
+  empty: boolean;
+};
+
+type Lists = ListsOk | Failure;
+
+export async function loader({ request, params }: { request: Request; params: { boardId?: string } }) {
+  const url = new URL(request.url);
+  const queried = url.searchParams.get("board");
+  if (queried && !params.boardId) return redirect(`/boards/lists/${encodeURIComponent(queried)}`);
+  const board = params.boardId || queried || "hot";
+  const data = await apiGet<Lists>(`/api/drama-boards/lists?board=${encodeURIComponent(board)}`, { signal: request.signal }).catch(errorPayload);
+  return cachedPage(60, data);
+}
+
+export function meta({ loaderData }: { loaderData?: Lists }) {
+  const label = loaderData && !isFailure(loaderData) ? loaderData.board.label : "红果榜单";
+  const date = loaderData && !isFailure(loaderData) ? loaderData.date : null;
+  const boardId = loaderData && !isFailure(loaderData) ? loaderData.board.id : "hot";
+  const path = boardId === "hot" && !loaderData ? "/boards/lists" : `/boards/lists/${boardId}`;
+  return pageMeta({
+    title: `${label} · 短剧榜单`,
+    description: date ? `${label}的已发布完整排名（短剧排行榜），数据日期 ${date}。不是实时排行。` : "红果短剧官方热播榜（短剧排行榜）的已发布完整排名。不是实时排行。",
+    path,
+    keywords: SEO_KEYWORDS.lists,
+    jsonLd: [
+      webPageLd({
+        path,
+        name: `${label} · 短剧榜单`,
+        description: date ? `${label}的已发布完整排名（短剧排行榜），数据日期 ${date}。不是实时排行。` : "红果短剧官方热播榜（短剧排行榜）的已发布完整排名。不是实时排行。",
+        keywords: SEO_KEYWORDS.lists,
+        type: "CollectionPage",
+      }),
+      breadcrumbLd([{ name: SITE.name, path: "/" }, { name: "短剧榜单", path: "/boards" }, { name: label, path }]),
+    ],
+  });
+}
+
+export default function BoardsListsPage() {
+  const data = useLoaderData<typeof loader>();
+  const title = data.ok ? data.board.label : "红果榜单";
+  const posterSrc = data.ok ? `/og/boards/lists/${encodeURIComponent(data.board.id)}.png` : "";
+  const posterFile = data.ok ? `短剧雷达-${title}-${data.board.date ?? data.date ?? "榜单"}.png` : "短剧雷达-榜单.png";
+  return (
+    <div className="pb-10">
+      <PhoneBar back={{ to: "/boards", label: "短剧榜单" }} title={title} actions={posterSrc ? <SharePosterActions src={posterSrc} title={title} fileName={posterFile} /> : undefined} />
+      <EditionHead
+        crumb={<><IntentLink to="/boards">短剧榜单</IntentLink><span> / </span><span>{title}</span></>}
+        date={data.ok ? <>数据日期 {data.board.date ?? data.date ?? "未公布"}</> : null}
+        eyebrow="红果榜单"
+        title={title}
+        actions={posterSrc ? <span className="hidden lg:inline"><SharePosterButton src={posterSrc} title={title} fileName={posterFile} /></span> : undefined}
+      />
+      {data.ok && <BoardDateLine date={data.board.date ?? data.date} fetchedAt={data.fetchedAt} />}
+      <Subnav current="/boards/lists" />
+      {data.ok && (
+        <Switcher
+          items={data.boardIds}
+          current={data.board.id}
+          href={(id) => `/boards/lists/${encodeURIComponent(id)}`}
+        />
+      )}
+      {isFailure(data) ? (
+        <FailureState data={data} />
+      ) : data.empty ? (
+        <VacantState title={`${data.board.label}这一期没有可展示的排名`} />
+      ) : (
+        <ListsBody data={data} />
+      )}
+      <DataNote date={data.ok ? (data.date ?? null) : null} />
+    </div>
+  );
+}
+
+type BoardRow = ListsOk["board"]["rows"][number];
+
+function RankMovement({ row }: { row: BoardRow }) {
+  const d = formatDelta(row.delta);
+  const label =
+    d.dir === "up" || d.dir === "down" ? `${d.text} 位` :
+    row.is_new ? "新上榜" : d.dir === "flat" ? "持平" : "—";
+  const tone = d.dir === "up" ? "up" : d.dir === "down" ? "down" : row.is_new ? "up" : "flat";
+  return <span className={`dj-rank-change is-${tone}`}>{label}</span>;
+}
+
+function RankPoster({ src, title, eager }: { src?: string | null; title: string; eager: boolean }) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  return src && failedSrc !== src
+    ? <img src={src} alt={`${title}的海报`} width={80} height={120} loading={eager ? "eager" : "lazy"} decoding="async" referrerPolicy="no-referrer" onError={() => setFailedSrc(src)} />
+    : <span className="dj-rank-placeholder">暂无海报</span>;
+}
+
+function OfficialBoardCard({ row, eager }: { row: BoardRow; eager: boolean }) {
+  const href = `/boards/dramas/${encodeURIComponent(row.id)}`;
+  return (
+    <li>
+      <IntentLink to={href} className={`dj-rank-card${row.rank === 1 ? " is-lead" : ""}`}>
+        <span className="dj-rank-cover">
+          <RankPoster src={row.cover} title={row.title} eager={eager} />
+          <span className="dj-rank-number" aria-label={`第 ${row.rank} 名`}>{padRank(row.rank)}</span>
+        </span>
+        <span className="dj-rank-content">
+          <span className="dj-rank-meta">
+            <span className="dj-rank-genre">{row.tags?.[0] ?? ""}</span>
+            <RankMovement row={row} />
+          </span>
+          <span className="dj-rank-title">{row.title}</span>
+          <span className="dj-rank-metrics">
+            <span><small>热度</small><strong>{formatHeat(row.heat)}</strong></span>
+            {row.fav != null && <span><small>收藏</small><b>{formatHeat(row.fav)}</b></span>}
+          </span>
+        </span>
+        <span className="dj-rank-next" aria-hidden="true">›</span>
+      </IntentLink>
+    </li>
+  );
+}
+
+function OfficialBoardTable({ rows, boardLabel }: { rows: BoardRow[]; boardLabel: string }) {
+  return (
+    <div className="dj-ranks-table-shell">
+      <table className="dj-ranks-table">
+        <caption className="sr-only">{boardLabel}完整排名</caption>
+        <thead><tr>
+          <th scope="col">排名</th><th scope="col">剧名</th><th scope="col">热度</th><th scope="col">名次变化</th>
+          <th scope="col" className="dj-rank-wide">收藏</th><th scope="col" className="dj-rank-wide">点赞</th>
+          <th scope="col" className="dj-rank-wide">在榜</th>
+        </tr></thead>
+        <tbody>{rows.map((row) => (
+          <tr key={row.id}>
+            <td className="dj-rank-table-value">{padRank(row.rank)}</td>
+            <th scope="row"><IntentLink to={`/boards/dramas/${encodeURIComponent(row.id)}`}>{row.title}</IntentLink></th>
+            <td className="dj-rank-table-value">{formatHeat(row.heat)}</td>
+            <td><RankMovement row={row} /></td>
+            <td className="dj-rank-wide dj-rank-table-value">{formatHeat(row.fav)}</td>
+            <td className="dj-rank-wide dj-rank-table-value">{formatHeat(row.like)}</td>
+            <td className="dj-rank-wide dj-rank-table-value">{row.days_on == null ? "—" : `${row.days_on} 天`}</td>
+          </tr>
+        ))}</tbody>
+      </table>
+    </div>
+  );
+}
+
+function ListsBody({ data }: { data: ListsOk }) {
+  const rows = data.board.rows;
+  const [q, setQ] = useState("");
+  const [view, setView] = useState<"cards" | "table">("cards");
+  const [kind, setKind] = useState("all");
+  const kinds = useMemo(() => {
+    const set = new Set<string>();
+    for (const row of rows) if (row.tags) for (const tag of row.tags) set.add(tag);
+    return [...set].slice(0, 12);
+  }, [rows]);
+  const filtered = rows.filter((row) => {
+    const hay = `${row.title} ${(row.tags ?? []).join(" ")}`.toLowerCase();
+    if (q && !hay.includes(q.trim().toLowerCase())) return false;
+    if (kind !== "all" && !(row.tags ?? []).includes(kind)) return false;
+    return true;
+  });
+  return (
+    <section className="pt-2" aria-label={data.board.label}>
+      <div className="dj-stats">
+        <span>在榜 {rows.length} 部</span>
+        {data.board.summary.new_entries ? <span>新上榜 {data.board.summary.new_entries}</span> : null}
+        {data.board.dropped.length > 0 ? <span>落榜 {data.board.dropped.length}</span> : null}
+        {data.prev_date ? <span>对比 {data.prev_date}</span> : null}
+      </div>
+      <div className="dj-toolbar dj-ranks-toolbar">
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索剧名或题材" aria-label="搜索剧名或题材" />
+        <select value={kind} onChange={(e) => setKind(e.target.value)} aria-label="按题材筛选">
+          <option value="all">全部题材</option>
+          {kinds.map((tag) => <option key={tag} value={tag}>{tag}</option>)}
+        </select>
+        <span className="text-ui-caption text-ink-4" role="status">显示 {filtered.length} / {rows.length}</span>
+        <div role="group" aria-label="榜单展示方式" className="dj-rank-view">
+          <button type="button" aria-pressed={view === "cards"} onClick={() => setView("cards")}>卡片</button>
+          <button type="button" aria-pressed={view === "table"} onClick={() => setView("table")}>表格</button>
+        </div>
+      </div>
+      {filtered.length === 0 ? (
+        <VacantState title="没有符合条件的剧目">换个关键词，或把题材切回「全部题材」再试。</VacantState>
+      ) : view === "table" ? (
+        <OfficialBoardTable rows={filtered} boardLabel={data.board.label} />
+      ) : (
+        <ul className="dj-rank-grid" aria-label={`${data.board.label}海报卡片`}>
+          {filtered.map((row, index) => <OfficialBoardCard key={row.id} row={row} eager={index < 4} />)}
+        </ul>
+      )}
+      {data.board.dropped.length > 0 && (
+        <div className="mt-8">
+          <h2 className="text-ui-body font-bold text-ink">本期落榜</h2>
+          <ul className="mt-3 divide-y divide-line-soft overflow-hidden rounded-card border border-line bg-surface">
+            {data.board.dropped.map((row) => (
+              <li key={row.id ?? row.title} className="flex items-baseline gap-3 px-4 py-2.5 text-ui-label text-ink-2">
+                <span className="text-ink-4">{row.last_rank ? `原第 ${row.last_rank}` : "落榜"}</span>
+                {row.id ? <IntentLink to={`/boards/dramas/${encodeURIComponent(row.id)}`} className="hover:text-accent">{row.title}</IntentLink> : <span>{row.title}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}

@@ -1,0 +1,17 @@
+# 短剧雷达榜单运维（不对公众展示）
+
+主机 crontab 文件：`/etc/cron.d/duanjuradar-boards`（若暂挂则为同名 `.disabled-*`）。
+时区 Asia/Shanghai，窗口：10:25、11:40、14:10、17:00、21:00。
+入口：`modules/drama-boards/scripts/daily_update.sh`，日志：`/opt/duanjuradar/var/boards-update/`。
+锁：`daily-update.lock`（flock）。不要并行再开一次 `radar collect`。父级 10:00–10:30 核验 routine 只读日志，10:25 采集通常要到约 10:40 才结束。
+
+发布门槛：
+- 新快照先进入 staging。只有「有官方封面 URL 的展示项都已缓存为可校验图片」才发布榜单。
+- 公开源确无封面的作品必须保留并在覆盖报告中点名，不得删条或隐藏以制造 100%。
+- 期刊与榜单分开事务。日报/已到期周报/月报须经 `scripts/write-boards-journal.ts` 的 receipted `chatJson` 编写，并通过 schema 与事实校验后才发布；失败保持上一期可见。
+- 未到期月报（如 11 月在 11-30 前）不新写；已发布阶段刊保持可见。
+- 确定性整理不得标成 AI。今日分析限额窗口在 2026-11-24 00:00（Asia/Shanghai）结束后恢复分钟 5 / 小时 20 / 日 200，不得改限额。
+
+期刊在 worker 容器执行（`JOURNAL_CMD`），不在宿主机直接用密钥调用。幂等 subject：`journal:{kind}:{slug}:boards-journal-v1`。
+海报缓存脚本：`cache_posters.py`，来源仅 `pN-novel.byteimg.com/novel-pic/`，Referer 为红果公开站。
+覆盖报告：`coverage_report.py`（按页面分母分子）。

@@ -83,7 +83,7 @@ test("an all-read page keeps paging, then hides the read cards and shows the unr
   const context = await readerWith(["c1", "c2"]);
   const page = await context.newPage();
   try {
-    await page.goto(`${origin}/`);
+    await page.goto(`${origin}/?view=timeline`);
     await expect(page.getByRole("link", { name: "第一页文章甲", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "只看未读" }).click();
     // Both loaded cards are read: the list pages on by itself and lands on the unread report.
@@ -100,7 +100,7 @@ test("a page that fails to load offers a retry that keeps the filter", async () 
   const page = await context.newPage();
   failNextPage = true;
   try {
-    await page.goto(`${origin}/`);
+    await page.goto(`${origin}/?view=timeline`);
     await expect(page.getByRole("link", { name: "第一页文章甲", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "只看未读" }).click();
     const retry = page.getByRole("button", { name: "加载失败，点此重试" });
@@ -119,7 +119,7 @@ test("returning to the list keeps the filter and finds the unread report again",
   const context = await readerWith(["c1", "c2"]);
   const page = await context.newPage();
   try {
-    await page.goto(`${origin}/`);
+    await page.goto(`${origin}/?view=timeline`);
     await expect(page.getByRole("link", { name: "第一页文章甲", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "只看未读" }).click();
     const opened = page.getByRole("link", { name: "第二页文章甲", exact: true });

@@ -42,17 +42,17 @@ after(() => web.stop());
 
 /** The masthead's visible text (the archive's has the same frame). */
 function masthead(html: string): string {
-  const header = /<header class="pt-5 lg:pt-0">([\s\S]*?)<\/header>/.exec(html);
+  const header = /<header class="(?:pt-5 lg:pt-0|pb-2)">([\s\S]*?)<\/header>/.exec(html);
   assert.ok(header, "the report masthead is rendered");
   return header[1]!.replace(/<[^>]+>/g, "");
 }
 
 for (const kind of kinds) {
   test(`the ${kind} masthead numbers the newest of 405 issues 405, not the navigation's 400`, async () => {
-    const response = await fetch(`${web.origin}/${kind}`);
+    const response = await fetch(`${web.origin}/${kind}/${keys[kind].at(-1)}`);
     assert.equal(response.status, 200, web.logs());
     const visible = masthead(await response.text());
-    assert.match(visible, /第\s*405\s*期/);
+    assert.match(visible, /第\s*0*405\s*期/);
     assert.doesNotMatch(visible, /第\s*400\s*期/);
   });
 
@@ -61,7 +61,7 @@ for (const kind of kinds) {
     assert.ok(!index(kind).some((entry) => entry.key === first));
     const response = await fetch(`${web.origin}/${kind}/${first}`);
     assert.equal(response.status, 200, web.logs());
-    assert.match(masthead(await response.text()), /第\s*1\s*期/);
+    assert.match(masthead(await response.text()), /第\s*0*1\s*期/);
   });
 
   test(`the ${kind} calendar labels this issue with its own number and makes up none for others`, () => {

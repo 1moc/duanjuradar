@@ -32,16 +32,20 @@ const api = fakeApi((url) => {
       { id: "other-2", title: longTitle, source: { name: "Fixture" }, timelineAt: at, originalUrl: "https://example.org/2" },
     ] };
   }
-  const match = /^\/api\/site\/reports\/(daily|weekly|monthly)\/latest-page$/.exec(path);
+  const match = /^\/api\/site\/reports\/(daily|weekly|monthly)\/(.+)$/.exec(path);
   if (match) {
     const kind = match[1] as ReportKind;
+    const key = match[2] === "latest-page" ? keys[kind] : match[2]!.replace(/^navigation\//, "");
     const report: ReportDetail = {
-      kind, key: keys[kind], issueNumber: 1, title: "报告宽度", generatedAt: "2026-10-15T00:00:00Z",
+      kind, key, issueNumber: 1, title: "报告宽度", generatedAt: "2026-10-15T00:00:00Z",
       lead: { title: "今日头条", leadParagraph: longText }, leadItemId: "fixture", overview: longText,
       highlights: [], sections: [{ label: "动态", summary: null, items: [{ itemId: "fixture", title: "今日头条", summary: longText, sourceName: "Fixture", sourceUrl: "https://example.org/article", sourceIconUrl: null, firstParty: true, publishedAt: null, available: true }] }],
       flashes: [], cover: null, metrics: {}, readingMinutes: 1, prev: null, next: null, mentions: [],
     };
-    return { index: [{ key: report.key, issueNumber: 1 }], report };
+    const index = [{ key: report.key, issueNumber: 1, title: report.title }];
+    if (match[2] === "latest-page") return { index, report };
+    if (match[2]!.startsWith("navigation/")) return { items: index };
+    if (match[2] === keys[kind]) return report;
   }
 });
 let web: WebServer;
@@ -57,7 +61,7 @@ after(async () => { await chrome?.close(); await safari?.close(); await web?.sto
 /** Each page with what widened it: a report's long lead, and the home list with its reading group open. */
 const PAGES: Array<{ path: string; ready: (page: Page, width: number) => Promise<void> }> = [
   ...["daily", "weekly", "monthly"].map((kind) => ({
-    path: `/${kind}`,
+    path: `/${kind}/${keys[kind as ReportKind]}`,
     ready: async (page: Page) => {
       await expect(page.getByRole("heading", { name: "今日头条", exact: true })).toBeVisible();
       await expect(page.getByRole("link", { name: "周报", exact: true }).filter({ visible: true })).toBeVisible();
@@ -76,7 +80,7 @@ const PAGES: Array<{ path: string; ready: (page: Page, width: number) => Promise
     },
   },
   {
-    path: "/",
+    path: "/?view=timeline",
     ready: async (page: Page, width: number) => {
       // Desktop opens the group in place; phones open it in a sheet.
       if (width < 700) return expect(page.getByRole("link", { name: "代表文章", exact: true })).toBeVisible();

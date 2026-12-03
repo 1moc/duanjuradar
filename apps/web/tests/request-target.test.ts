@@ -48,5 +48,5 @@ test("origin-form slashes keep the router's homepage and unknown-route semantics
     }
   }
   assert.equal(web.logs(), "");
-  assert.ok(upstreamPaths.every((path) => path.startsWith("/api/site/")));
+  assert.ok(upstreamPaths.every((path) => path.startsWith("/api/site/") || path.startsWith("/api/drama-boards/")));
 });

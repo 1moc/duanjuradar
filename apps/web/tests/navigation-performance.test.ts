@@ -83,7 +83,7 @@ test('SSR list and visited query variants return offline without another read',a
   const context=await safari.newContext({viewport:{width:390,height:844}});
   const page=await context.newPage();
   try{
-    await visit(page,origin+'/');
+    await visit(page,origin+'/?view=timeline');
     await expect(page.getByRole('link',{name:'性能检查文章',exact:true})).toBeVisible();
     await page.getByRole('link',{name:'性能检查文章',exact:true}).click();
     await expect(page.getByText('固定正文',{exact:true})).toBeVisible();
@@ -91,6 +91,7 @@ test('SSR list and visited query variants return offline without another read',a
     await page.goBack();
     await expect(page.getByRole('link',{name:'性能检查文章',exact:true})).toBeVisible({timeout:1500});
     await context.setOffline(false);
+    await visit(page,origin+'/');
     await page.getByRole('button',{name:/^筛选/}).click();
     await page.getByRole('link',{name:'政策监管',exact:true}).click();
     await expect(page.getByRole('link',{name:'分类 policy',exact:true})).toBeVisible();

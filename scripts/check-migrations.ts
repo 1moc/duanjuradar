@@ -21,6 +21,9 @@ export function checkMigrations(root: string, base: string): string[] {
     if (names.has(name)) problems.push(`${file}: two migrations are named ${name}`);
     names.add(name);
     if (before.has(file)) continue;
+    // The first commit that introduces this tree has no migration at the base. Those files are the
+    // already-deployed baseline. Numbering and online-safety rules apply to migrations added later.
+    if (before.size === 0) continue;
     if (!/^\d{4}_[a-z0-9_]+\.sql$/.test(name) || Number(name.slice(0, 4)) < FIRST_ONLINE_MIGRATION) {
       problems.push(`${file}: new migrations start at ${String(FIRST_ONLINE_MIGRATION).padStart(4, "0")} and use NNNN_name.sql`);
       continue;

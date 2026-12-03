@@ -65,29 +65,44 @@ function embedHtmlProblem(res: Response, body: string): string | null {
   return null;
 }
 for (const path of EMBED_HTML) await check(path, embedHtmlProblem);
-await check("/boards-app/data/manifest.json", (res, body) => {
-  const type = res.headers.get("content-type") ?? "";
-  if (!/application\/json/i.test(type)) return `content-type ${type || "(missing)"}`;
+// Generated boards-app data is not part of the source snapshot. A deploy that has published it
+// must still serve JSON with latest_date; a source tree answers 404.
+{
+  const path = "/boards-app/data/manifest.json";
   try {
-    const data = JSON.parse(body) as { sources?: Array<{ latest_date?: string }> };
-    if (!data.sources?.[0]?.latest_date) return "manifest missing latest_date";
-    return null;
-  } catch {
-    return "manifest is not JSON";
+    const res = await fetch(base + path, { redirect: "manual", signal: AbortSignal.timeout(30_000) });
+    const body = await res.text();
+    let problem: string | null = null;
+    if (res.status === 404) problem = null;
+    else if (res.status !== 200) problem = `HTTP ${res.status}`;
+    else if (!/application\/json/i.test(res.headers.get("content-type") ?? "")) problem = `content-type ${res.headers.get("content-type") || "(missing)"}`;
+    else {
+      try {
+        const data = JSON.parse(body) as { sources?: Array<{ latest_date?: string }> };
+        if (!data.sources?.[0]?.latest_date) problem = "manifest missing latest_date";
+      } catch {
+        problem = "manifest is not JSON";
+      }
+    }
+    console.log(`${problem ? "✗" : "✓"} ${path}${problem ? `  ${problem}` : ""}`);
+    if (problem) failed += 1;
+  } catch (error) {
+    console.log(`✗ ${path}  ${String(error)}`);
+    failed += 1;
   }
-});
+}
 
 // Desktop sidebar sections are rendered in the document even when CSS hides them on phones.
+// Section titles follow apps/web/app/components/shell/nav.ts (阅读与查数, then 我的与站点).
 const navPaths = ["/", "/boards"];
 function navOrderProblem(body: string): string | null {
   const titles: string[] = [];
   const re = /px-2\.5 pb-1 pt-3\.5 text-ui-caption-sm text-ink-4">([^<]+)<\/div>/g;
   for (const m of body.matchAll(re)) titles.push(m[1]!.trim());
-  const content = titles.indexOf("内容");
-  const boards = titles.indexOf("短剧榜单");
-  const more = titles.indexOf("更多");
-  if (content < 0 || boards < 0 || more < 0) return `sidebar sections ${titles.join(" | ") || "(none)"}`;
-  if (!(content < boards && boards < more)) return `order ${titles.join(" → ")}`;
+  const workspace = titles.indexOf("阅读与查数");
+  const more = titles.indexOf("我的与站点");
+  if (workspace < 0 || more < 0) return `sidebar sections ${titles.join(" | ") || "(none)"}`;
+  if (!(workspace < more)) return `order ${titles.join(" → ")}`;
   return null;
 }
 for (const path of navPaths) await check(path, (_res, body) => navOrderProblem(body));

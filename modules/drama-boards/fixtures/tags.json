@@ -1,0 +1,52 @@
+{
+  "date": "2026-11-22",
+  "baseline_date": "2026-11-15",
+  "momentum_days": 7,
+  "format_tags": [
+    "漫剧"
+  ],
+  "boards": {
+    "hot": {
+      "label": "热播榜",
+      "tags": [
+        {
+          "tag": "玄幻",
+          "count": 1,
+          "count_share": 0.5,
+          "heat": 100000000,
+          "heat_share": 0.67,
+          "avg_rank": 1.0,
+          "top": [
+            {
+              "id": "test-1",
+              "title": "测试剧甲"
+            }
+          ],
+          "momentum": 1.2,
+          "count_delta": 1,
+          "is_new_tag": false
+        }
+      ],
+      "rising": [
+        {
+          "tag": "玄幻",
+          "count": 1,
+          "count_share": 0.5,
+          "heat": 100000000,
+          "heat_share": 0.67,
+          "avg_rank": 1.0,
+          "top": [
+            {
+              "id": "test-1",
+              "title": "测试剧甲"
+            }
+          ],
+          "momentum": 1.2,
+          "count_delta": 1,
+          "is_new_tag": false
+        }
+      ],
+      "falling": []
+    }
+  }
+}

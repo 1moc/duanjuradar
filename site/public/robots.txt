@@ -1,0 +1,15 @@
+User-agent: Mediapartners-Google
+Allow: /
+
+User-agent: *
+Allow: /api/v1/
+Allow: /api/mcp
+Allow: /api/img-proxy
+Disallow: /api/
+Disallow: /admin/
+Disallow: /starred
+Disallow: /feedback
+Allow: /boards-app/assets/
+Disallow: /boards-app/
+
+Sitemap: {{siteUrl}}/sitemap.xml

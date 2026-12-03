@@ -1,0 +1,70 @@
+# Secrets and local env. Never commit live credentials.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.kdbx
+id_rsa
+id_rsa.pub
+id_ed25519
+id_ed25519.pub
+ADMIN-CREDENTIALS.txt
+*CREDENTIALS*
+
+# Dependencies and tool caches
+node_modules/
+.cache/
+.DS_Store
+Thumbs.db
+.cursor/
+.claude/
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Build / generated web output
+dist/
+build/
+coverage/
+out/
+target/
+.next/
+apps/web/build/
+apps/web/build.prev/
+apps/web/.react-router/
+
+# Runtime, logs, backups, databases
+var/
+logs/
+*.log
+.data/
+.web-release-backups/
+*.sql.gz
+*.dump
+*.sqlite
+*.sqlite3
+backups/
+
+# Generated boards-app publish trees (keep HTML/JS/CSS and editorial policy files)
+apps/web/public/boards-app/assets/
+apps/web/public/boards-app/data/
+apps/web/public/boards-app/exports/
+apps/web/public/boards-app/journal/
+apps/web/public/boards-app/reports/
+apps/web/public/boards-app/editorial/highlights.json
+
+# Isolated drama-radar collector runtime data
+boards-radar/data/
+boards-radar/reports/
+boards-radar/edition/site/
+boards-radar/edition/editorial/downloads/
+boards-radar/_site/
+
+# Font package unpacked to regenerate report nameplates (docs/customize.md)
+package/
+fontsource-noto-sans-sc-*.tgz

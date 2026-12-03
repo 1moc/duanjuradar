@@ -1,0 +1,43 @@
+{
+  "date": "2026-11-22",
+  "prev_date": "2026-11-21",
+  "gap": 1,
+  "lists": {
+    "fav": {
+      "label": "收藏日增",
+      "field": "fav",
+      "unit": "",
+      "desc": "收藏数今天比上一期增加最多",
+      "items": [
+        {
+          "id": "test-2",
+          "title": "测试剧乙",
+          "tags": [
+            "都市"
+          ],
+          "heat": 50000000,
+          "fav": 800,
+          "rating": 8.1,
+          "age_days": 20,
+          "is_new": false,
+          "ranks": {
+            "hot": 2
+          },
+          "kind": "real",
+          "status_tags": [],
+          "value": 120,
+          "board": "hot",
+          "board_label": "热播榜",
+          "rank": 2
+        }
+      ]
+    },
+    "rank_up": {
+      "label": "名次上升",
+      "field": "delta",
+      "unit": "名",
+      "desc": "名次上升最多",
+      "items": []
+    }
+  }
+}

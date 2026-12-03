@@ -1,0 +1,19 @@
+{
+  "title": "短剧雷达",
+  "generated_at": "2026-11-22T10:11:27Z",
+  "sources": [
+    {
+      "id": "hongguo",
+      "label": "红果短剧",
+      "boards": {
+        "hot": "热播榜",
+        "real": "真人剧热播榜",
+        "ai": "AI剧热播榜",
+        "comic": "漫剧热播榜"
+      },
+      "latest_date": "2026-11-22",
+      "first_date": "2026-10-13",
+      "history_days": 41
+    }
+  ]
+}

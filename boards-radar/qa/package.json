@@ -1,0 +1,11 @@
+{
+  "name": "drama-radar-browser-checks",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "node pages.cjs && node journal.cjs && node cast.cjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.59.1"
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "date": "2026-11-22",
+  "weights": {
+    "fav_growth": 0.35,
+    "heat_growth_rate": 0.25,
+    "rank_climb": 0.2,
+    "rating": 0.2
+  },
+  "components_available": [
+    "fav_growth",
+    "rating"
+  ],
+  "candidates": 1,
+  "by_kind": {
+    "comic": 1,
+    "real": 0,
+    "ai": 0
+  },
+  "max_age_days": 7,
+  "items": [
+    {
+      "id": "test-1",
+      "title": "测试剧甲",
+      "tags": [
+        "玄幻"
+      ],
+      "status_tags": [
+        "新剧"
+      ],
+      "heat": 100000000,
+      "fav": 1000,
+      "rating": 9.0,
+      "age_days": 1,
+      "first_visible": "2026-11-22",
+      "ranks": {
+        "hot": 1,
+        "comic": 1
+      },
+      "kind": "comic",
+      "episodes": 10,
+      "score": 90.0,
+      "components": {
+        "rating": {
+          "value": 9.0,
+          "pct": 0.9
+        }
+      },
+      "reasons": [
+        "评分 9.0"
+      ],
+      "new_on": [
+        "hot"
+      ]
+    }
+  ]
+}

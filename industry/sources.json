@@ -1,0 +1,366 @@
+{
+  "$comment": "示范信源：首次启动时导入（scripts/seed.ts），已存在的不会被覆盖。之后在后台“信源”里新建、修改和暂停。字段说明见 docs/customize.md。本文件只收录本次用公开方式实际抓取成功、且无需额外密钥的来源；未验证、需登录、需 Jina / 极致了 / SocialData 的来源写在 docs/duanju-customization.md，不假装已经接入。",
+  "sources": [
+    {
+      "id": "web-nrta-policy",
+      "name": "国家广播电视总局（法规规章、公告公示、政策解读）",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.nrta.gov.cn/index.html",
+        "parseMode": "html",
+        "itemSelector": ".cenetr21 li",
+        "linkSelector": "a",
+        "titleSelector": "a",
+        "publishedAtSelector": "span",
+        "publishedAtUtcOffset": "+08:00",
+        "allowUrlPrefixes": [
+          "https://www.nrta.gov.cn/col/col1588/",
+          "https://www.nrta.gov.cn/col/col113/",
+          "https://www.nrta.gov.cn/col/col114/",
+          "https://www.nrta.gov.cn/col/col3730/",
+          "https://www.nrta.gov.cn/art/"
+        ],
+        "_aihot": {
+          "initialBackfillLimit": 12
+        }
+      },
+      "tier": "T1",
+      "owner_entity_id": "nrta",
+      "participation_mode": "editorial",
+      "interval_minutes": 180,
+      "tags": [
+        "官方",
+        "政策"
+      ],
+      "site_fulltext": false,
+      "syndicate_fulltext": false
+    },
+    {
+      "id": "web-nrta-news",
+      "name": "国家广播电视总局（总局要闻）",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.nrta.gov.cn/index.html",
+        "parseMode": "html",
+        "itemSelector": "li.zjywlist",
+        "linkSelector": "a",
+        "titleSelector": "a",
+        "publishedAtUtcOffset": "+08:00",
+        "allowUrlPrefixes": [
+          "https://www.nrta.gov.cn/col/col112/",
+          "https://www.nrta.gov.cn/art/"
+        ],
+        "detail": {
+          "maxFetches": 8,
+          "publishedAtSelector": "meta[name=PubDate]",
+          "publishedAtUtcOffset": "+08:00"
+        },
+        "_aihot": {
+          "initialBackfillLimit": 8
+        }
+      },
+      "tier": "T1",
+      "owner_entity_id": "nrta",
+      "participation_mode": "editorial",
+      "interval_minutes": 180,
+      "tags": [
+        "官方"
+      ],
+      "site_fulltext": false,
+      "syndicate_fulltext": false
+    },
+    {
+      "id": "web-cac-notices",
+      "name": "国家互联网信息办公室（通知公告）",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.cac.gov.cn/",
+        "parseMode": "html",
+        "itemSelector": ".notice-list li",
+        "linkSelector": "h5 a",
+        "titleSelector": "h5 a",
+        "allowUrlPrefixes": [
+          "https://www.cac.gov.cn/"
+        ],
+        "_aihot": {
+          "initialBackfillLimit": 8
+        }
+      },
+      "tier": "T1",
+      "owner_entity_id": "cac",
+      "participation_mode": "editorial",
+      "interval_minutes": 180,
+      "tags": [
+        "官方",
+        "政策"
+      ],
+      "site_fulltext": false,
+      "syndicate_fulltext": false
+    },
+    {
+      "id": "rss-jiemian",
+      "name": "界面新闻",
+      "kind": "rss",
+      "config": {
+        "feedUrl": "https://a.jiemian.com/index.php?m=article&a=rss",
+        "_aihot": {
+          "initialBackfillLimit": 8
+        }
+      },
+      "tier": "T2",
+      "owner_entity_id": null,
+      "participation_mode": "editorial",
+      "interval_minutes": 360,
+      "tags": [
+        "媒体"
+      ],
+      "site_fulltext": false,
+      "syndicate_fulltext": false
+    },
+    {
+      "id": "rss-tmtpost",
+      "name": "钛媒体",
+      "kind": "rss",
+      "config": {
+        "feedUrl": "https://www.tmtpost.com/feed",
+        "_aihot": {
+          "initialBackfillLimit": 8
+        }
+      },
+      "tier": "T2",
+      "owner_entity_id": null,
+      "participation_mode": "editorial",
+      "interval_minutes": 60,
+      "tags": [
+        "媒体"
+      ],
+      "site_fulltext": false,
+      "syndicate_fulltext": false
+    },
+    {
+      "id": "rss-ftchinese-news",
+      "name": "FT中文网 · 新闻",
+      "kind": "rss",
+      "config": {
+        "feedUrl": "https://www.ftchinese.com/rss/news",
+        "_aihot": {
+          "initialBackfillLimit": 8
+        }
+      },
+      "tier": "T2",
+      "owner_entity_id": null,
+      "participation_mode": "editorial",
+      "interval_minutes": 180,
+      "tags": [
+        "媒体"
+      ],
+      "site_fulltext": false,
+      "syndicate_fulltext": false
+    },
+    {
+      "id": "rss-sina-ent-hot",
+      "name": "新浪娱乐 · 热点",
+      "kind": "rss",
+      "config": {
+        "feedUrl": "https://rss.sina.com.cn/ent/hot_ent.xml",
+        "_aihot": {
+          "initialBackfillLimit": 8
+        }
+      },
+      "tier": "T2",
+      "owner_entity_id": null,
+      "participation_mode": "editorial",
+      "interval_minutes": 360,
+      "tags": [
+        "媒体"
+      ],
+      "site_fulltext": false,
+      "syndicate_fulltext": false
+    },
+    {
+      "id": "rss-variety-tv",
+      "name": "Variety · TV",
+      "kind": "rss",
+      "config": {
+        "feedUrl": "https://variety.com/v/tv/feed/",
+        "_aihot": {
+          "initialBackfillLimit": 8
+        }
+      },
+      "tier": "T2",
+      "owner_entity_id": null,
+      "participation_mode": "editorial",
+      "interval_minutes": 360,
+      "tags": [
+        "媒体",
+        "国际"
+      ],
+      "site_fulltext": false,
+      "syndicate_fulltext": false
+    },
+    {
+      "id": "rss-variety-streaming",
+      "name": "Variety · Streaming",
+      "kind": "rss",
+      "config": {
+        "feedUrl": "https://variety.com/t/streaming/feed/",
+        "_aihot": {
+          "initialBackfillLimit": 8
+        }
+      },
+      "tier": "T2",
+      "owner_entity_id": null,
+      "participation_mode": "editorial",
+      "interval_minutes": 360,
+      "tags": [
+        "媒体",
+        "国际"
+      ],
+      "site_fulltext": false,
+      "syndicate_fulltext": false
+    },
+    {
+      "id": "rss-variety-china",
+      "name": "Variety · China",
+      "kind": "rss",
+      "config": {
+        "feedUrl": "https://variety.com/t/china/feed/",
+        "_aihot": {
+          "initialBackfillLimit": 8
+        }
+      },
+      "tier": "T2",
+      "owner_entity_id": null,
+      "participation_mode": "editorial",
+      "interval_minutes": 240,
+      "tags": [
+        "媒体",
+        "国际"
+      ],
+      "site_fulltext": false,
+      "syndicate_fulltext": false
+    },
+    {
+      "id": "rss-deadline-tv",
+      "name": "Deadline · TV",
+      "kind": "rss",
+      "config": {
+        "feedUrl": "https://deadline.com/v/tv/feed/",
+        "_aihot": {
+          "initialBackfillLimit": 8
+        }
+      },
+      "tier": "T2",
+      "owner_entity_id": null,
+      "participation_mode": "editorial",
+      "interval_minutes": 360,
+      "tags": [
+        "媒体",
+        "国际"
+      ],
+      "site_fulltext": false,
+      "syndicate_fulltext": false
+    },
+    {
+      "id": "rss-deadline-international",
+      "name": "Deadline · International",
+      "kind": "rss",
+      "config": {
+        "feedUrl": "https://deadline.com/v/international/feed/",
+        "_aihot": {
+          "initialBackfillLimit": 8
+        }
+      },
+      "tier": "T2",
+      "owner_entity_id": null,
+      "participation_mode": "editorial",
+      "interval_minutes": 240,
+      "tags": [
+        "媒体",
+        "国际"
+      ],
+      "site_fulltext": false,
+      "syndicate_fulltext": false
+    },
+    {
+      "id": "rss-thr-tv-news",
+      "name": "The Hollywood Reporter · TV News",
+      "kind": "rss",
+      "config": {
+        "feedUrl": "https://www.hollywoodreporter.com/c/tv/tv-news/feed/",
+        "_aihot": {
+          "initialBackfillLimit": 8
+        }
+      },
+      "tier": "T2",
+      "owner_entity_id": null,
+      "participation_mode": "editorial",
+      "interval_minutes": 360,
+      "tags": [
+        "媒体",
+        "国际"
+      ],
+      "site_fulltext": false,
+      "syndicate_fulltext": false
+    },
+    {
+      "id": "web-dianyingjie-duanju",
+      "name": "电影界（短剧）",
+      "kind": "web_list",
+      "config": {
+        "url": "https://www.dianyingjie.com.cn/duanju/",
+        "parseMode": "html",
+        "itemSelector": "section.column-main ul.list > li",
+        "linkSelector": "a.list_title",
+        "titleSelector": "a.list_title",
+        "publishedAtSelector": "div.list_div span > em:first-child",
+        "publishedAtUtcOffset": "+08:00",
+        "allowUrlPrefixes": [
+          "https://www.dianyingjie.com.cn/20"
+        ],
+        "detail": {
+          "maxFetches": 8,
+          "publishedAtSelector": ".article-infos span.date",
+          "publishedAtUtcOffset": "+08:00"
+        },
+        "_aihot": {
+          "initialBackfillLimit": 8
+        }
+      },
+      "tier": "T2",
+      "owner_entity_id": null,
+      "participation_mode": "editorial",
+      "interval_minutes": 180,
+      "tags": [
+        "媒体",
+        "短剧"
+      ],
+      "site_fulltext": false,
+      "syndicate_fulltext": false,
+      "enabled": true
+    },
+    {
+      "id": "rss-ylzbl",
+      "name": "娱乐资本论",
+      "kind": "rss",
+      "config": {
+        "feedUrl": "https://ylzbl.com/feed",
+        "_aihot": {
+          "initialBackfillLimit": 8
+        }
+      },
+      "tier": "T2",
+      "owner_entity_id": null,
+      "participation_mode": "editorial",
+      "interval_minutes": 180,
+      "tags": [
+        "媒体"
+      ],
+      "site_fulltext": false,
+      "syndicate_fulltext": false,
+      "enabled": true
+    }
+  ],
+  "$comment_20261123": "2026-11-23 复盘生产库后调整间隔（文件只影响之后新导入的种子；已在库中的行需用可回退 SQL 更新，不会覆盖）。根因：界面新闻与新浪娱乐热点每小时大量灌入泛财经/八卦条目，占满每日 80 次模型额度，导致广电总局/网信办等已入库正文的短剧行业稿件当天得不到预筛。未降低精选门槛，也未提高额度。T1/T1_5 保持 180 分钟；钛媒体保持 60 分钟（有行业相关稿）。界面新闻、新浪娱乐热点改为 360 分钟，以减少无关灌入但仍保留综合媒体与娱乐频道。好莱坞 Variety/Deadline/THR 的电视与流媒体频道改为 360 分钟；Variety China、Deadline International 改为 240 分钟。FT 中文网改为 180 分钟。本次未新增未验证信源，也未接入付费采集通道。",
+  "$comment_20261123_col114": "2026-11-23 信源核查：总局首页「工作动态」模块（col114）已出现在 .cenetr21 列表中，但 web-nrta-policy 的 allowUrlPrefixes 未包含 col114，导致如 2026-11-06《新一轮微短剧专项治理》等稿无法入库。现补上该前缀；仍从官网首页静态列表读取，不调用未公开接口，不改精选门槛。生产库需执行可回退 SQL，并把该源下次采集安排在已排队的官方分析窗口之后。"
+}

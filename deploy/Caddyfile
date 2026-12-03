@@ -1,0 +1,19 @@
+# HTTPS in front of the site: Caddy gets and renews the certificate for SITE_DOMAIN and compresses
+# responses. Point the domain's DNS at this server first.
+#
+# SITE_DOMAIN must be the apex (this site: duanjuradar.com), not www. Both apex and www should
+# resolve to this server; www is permanently redirected to https://{$SITE_DOMAIN}. Canonical
+# links, RSS, Open Graph and MCP use SITE_URL (https://duanjuradar.com) and do not mention www.
+www.{$SITE_DOMAIN} {
+	redir https://{$SITE_DOMAIN}{uri} permanent
+}
+
+{$SITE_DOMAIN} {
+	encode zstd gzip
+	header ?Strict-Transport-Security "max-age=31536000"
+	header ?X-Frame-Options "SAMEORIGIN"
+	header ?X-Content-Type-Options "nosniff"
+	header ?Referrer-Policy "strict-origin-when-cross-origin"
+	header ?Permissions-Policy "camera=(), microphone=(), geolocation=()"
+	reverse_proxy web:3000
+}

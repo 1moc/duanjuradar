@@ -1,0 +1,303 @@
+{
+  "groups": [
+    {
+      "key": "company",
+      "name": "平台与机构",
+      "blurb": "按监管机构、平台和内容公司追踪行业动态"
+    },
+    {
+      "key": "field",
+      "name": "行业方向",
+      "blurb": "按政策监管、平台规则、制作发行、商业化、版权与出海等方向看"
+    },
+    {
+      "key": "genre",
+      "name": "内容形态",
+      "blurb": "按体裁浏览：政策发布、监管执法、平台动态、数据报告、观点……"
+    }
+  ],
+  "topics": [
+    {
+      "slug": "nrta",
+      "name": "国家广播电视总局",
+      "group": "company",
+      "entityId": "nrta",
+      "aliases": [
+        "广电总局"
+      ],
+      "definition": "广电总局发布的政策法规、管理办法、备案公示、约谈处罚，以及与微短剧、网络视听相关的官方动态。"
+    },
+    {
+      "slug": "cac",
+      "name": "国家网信办",
+      "group": "company",
+      "entityId": "cac",
+      "aliases": [
+        "中央网信办"
+      ],
+      "definition": "国家互联网信息办公室围绕网络平台、内容治理、未成年人保护和信息传播的监管动态。"
+    },
+    {
+      "slug": "nppa",
+      "name": "国家新闻出版署",
+      "group": "company",
+      "entityId": "nppa",
+      "definition": "新闻出版署与网络文学、版权和出版相关的政策、项目与公示，常是短剧改编的上游。"
+    },
+    {
+      "slug": "bytedance",
+      "name": "字节跳动 / 红果短剧",
+      "group": "company",
+      "entityId": "bytedance",
+      "aliases": [
+        "红果短剧",
+        "抖音"
+      ],
+      "definition": "字节跳动及其短剧与视听业务：红果短剧、抖音及相关内容平台的规则、产品和商业化动态。"
+    },
+    {
+      "slug": "kuaishou",
+      "name": "快手",
+      "group": "company",
+      "entityId": "kuaishou",
+      "definition": "快手短剧与视听业务的平台规则、内容生态、分账和商业化进展。"
+    },
+    {
+      "slug": "tencent",
+      "name": "腾讯 / 腾讯视频",
+      "group": "company",
+      "entityId": "tencent",
+      "aliases": [
+        "腾讯视频",
+        "视频号"
+      ],
+      "definition": "腾讯视频、视频号与企鹅影视等在短剧、网剧制作发行和平台运营上的动态。"
+    },
+    {
+      "slug": "iqiyi",
+      "name": "爱奇艺",
+      "group": "company",
+      "entityId": "iqiyi",
+      "definition": "爱奇艺在微短剧、网剧出品发行、会员付费与平台规则上的变化。"
+    },
+    {
+      "slug": "youku",
+      "name": "优酷",
+      "group": "company",
+      "entityId": "youku",
+      "definition": "优酷及其文娱业务在短剧、网剧和平台运营上的动态。"
+    },
+    {
+      "slug": "mango",
+      "name": "芒果TV",
+      "group": "company",
+      "entityId": "mango",
+      "aliases": [
+        "芒果超媒"
+      ],
+      "definition": "芒果超媒与芒果TV的内容出品、平台运营和商业化进展。"
+    },
+    {
+      "slug": "bilibili",
+      "name": "哔哩哔哩",
+      "group": "company",
+      "entityId": "bilibili",
+      "aliases": [
+        "B站"
+      ],
+      "definition": "哔哩哔哩在中长视频、影视内容和短剧相关合作上的平台与内容动态。"
+    },
+    {
+      "slug": "xiaohongshu",
+      "name": "小红书",
+      "group": "company",
+      "entityId": "xiaohongshu",
+      "definition": "小红书在短剧宣发、内容合作和平台规则方面的动态。"
+    },
+    {
+      "slug": "yuewen",
+      "name": "阅文集团",
+      "group": "company",
+      "entityId": "yuewen",
+      "definition": "阅文集团的网络文学作品、版权运营及其向短剧、影视改编的进展。"
+    },
+    {
+      "slug": "chineseall",
+      "name": "中文在线",
+      "group": "company",
+      "entityId": "chineseall",
+      "definition": "中文在线在数字阅读、版权和短剧改编方面的业务动态。"
+    },
+    {
+      "slug": "zhangyue",
+      "name": "掌阅",
+      "group": "company",
+      "entityId": "zhangyue",
+      "definition": "掌阅在数字阅读、版权和短剧相关业务上的动态。",
+      "aliases": [
+        "iReader / 掌阅",
+        "掌阅 / iReader"
+      ]
+    },
+    {
+      "slug": "policy-regulation",
+      "name": "政策监管",
+      "group": "field",
+      "tags": [
+        "内容审核",
+        "备案登记"
+      ],
+      "definition": "短剧与网络视听的政策法规、内容审核、备案登记、约谈处罚和治理要求。"
+    },
+    {
+      "slug": "platform-rules",
+      "name": "平台规则",
+      "group": "field",
+      "tags": [
+        "分账结算",
+        "免费短剧"
+      ],
+      "definition": "平台如何制定推荐、审核、分账和免费/付费运营规则，以及这些规则怎样改变行业做法。"
+    },
+    {
+      "slug": "production-distribution",
+      "name": "制作发行",
+      "group": "field",
+      "tags": [
+        "编剧创作",
+        "演员艺人"
+      ],
+      "definition": "短剧与相关视听作品的立项、制作、编剧演员、排播上线和宣发。"
+    },
+    {
+      "slug": "monetization",
+      "name": "商业化变现",
+      "group": "field",
+      "tags": [
+        "广告变现",
+        "付费会员",
+        "分账结算"
+      ],
+      "definition": "广告、会员付费、分账结算、融资并购和上市营收等商业化进展。"
+    },
+    {
+      "slug": "copyright-ip",
+      "name": "版权与IP",
+      "group": "field",
+      "tags": [
+        "版权"
+      ],
+      "definition": "小说与其他IP向短剧改编、版权交易、侵权纠纷和授权合作。"
+    },
+    {
+      "slug": "overseas",
+      "name": "出海发行",
+      "group": "field",
+      "tags": [
+        "出海发行"
+      ],
+      "definition": "中国短剧出海、海外短剧平台、引进合作与跨境发行。"
+    },
+    {
+      "slug": "micro-drama",
+      "name": "微短剧",
+      "group": "field",
+      "tags": [
+        "微短剧",
+        "竖屏短剧"
+      ],
+      "definition": "微短剧、竖屏短剧的创作、平台分发、监管和商业化。"
+    },
+    {
+      "slug": "audiovisual",
+      "name": "网络视听",
+      "group": "field",
+      "tags": [
+        "网络视听",
+        "行业协会"
+      ],
+      "definition": "更广的网络视听与传媒产业生态：协会、展会、行业标准和相邻品类的联动。"
+    },
+    {
+      "slug": "policy-releases",
+      "name": "政策发布",
+      "group": "genre",
+      "tags": [
+        "政策发布"
+      ],
+      "definition": "正式公布的政策、办法、标准、征求意见稿和官方解读。"
+    },
+    {
+      "slug": "enforcement",
+      "name": "监管执法",
+      "group": "genre",
+      "tags": [
+        "监管执法"
+      ],
+      "definition": "约谈、处罚、专项整治、下架要求和执法通报。"
+    },
+    {
+      "slug": "platform-updates",
+      "name": "平台动态",
+      "group": "genre",
+      "tags": [
+        "平台动态"
+      ],
+      "definition": "平台规则、产品功能和运营机制的更新。"
+    },
+    {
+      "slug": "productions",
+      "name": "制作发行动态",
+      "group": "genre",
+      "tags": [
+        "制作发行"
+      ],
+      "definition": "剧目立项、制作进展、排播上线和发行窗口变化。"
+    },
+    {
+      "slug": "deals",
+      "name": "版权交易",
+      "group": "genre",
+      "tags": [
+        "版权交易"
+      ],
+      "definition": "版权采购、改编授权和相关交易。"
+    },
+    {
+      "slug": "industry-data",
+      "name": "行业数据",
+      "group": "genre",
+      "tags": [
+        "行业数据"
+      ],
+      "definition": "市场监测、白皮书、收视或播放数据、盘点和研究报告。"
+    },
+    {
+      "slug": "commentary",
+      "name": "观点评论",
+      "group": "genre",
+      "tags": [
+        "观点评论"
+      ],
+      "definition": "从业者、媒体和研究者对行业趋势、政策和商业模式的评论与访谈。"
+    },
+    {
+      "slug": "trends",
+      "name": "现象与趋势",
+      "group": "genre",
+      "tags": [
+        "现象/趋势"
+      ],
+      "definition": "正在形成的行业现象、观众与市场格局变化，以及值得跟踪的趋势。"
+    },
+    {
+      "slug": "industry-news",
+      "name": "行业综合动态",
+      "group": "genre",
+      "tags": [
+        "行业动态"
+      ],
+      "definition": "融资并购之外的经营人事、协会展会、合作竞争和综合性行业新闻。"
+    }
+  ]
+}

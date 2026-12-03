@@ -1,0 +1,26 @@
+# One-shot 短剧观察 writer. Merge only with docker-compose.prod.yml for:
+#   docker compose -f docker-compose.prod.yml -f docker-compose.journal-writer.yml run --rm --no-deps journal-writer
+# Never pass this file to `up -d`. It must not recreate or resize the resident worker.
+# DATABASE_URL uses the compose-network hostname `db`, same as api/worker.
+# `.env` has POSTGRES_PASSWORD but no DATABASE_URL; without this override a
+# raw `docker run --env-file .env` falls back to 127.0.0.1:5432 (ECONNREFUSED).
+
+services:
+  journal-writer:
+    image: duanjuradar-worker:20261123
+    working_dir: /app
+    user: "1000:1000"
+    restart: "no"
+    mem_limit: 768m
+    memswap_limit: 768m
+    cpus: "0.50"
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      NODE_OPTIONS: --max-old-space-size=192
+      DATABASE_URL: postgres://duanjuradar:${POSTGRES_PASSWORD}@db:5432/duanjuradar
+      AIHOT_DATA_DIR: /data
+    volumes:
+      - /opt/duanjuradar:/app
+      - data:/data
+    # No depends_on: the existing db container is already on this project network.

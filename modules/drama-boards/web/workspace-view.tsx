@@ -1,7 +1,7 @@
 import { useLoaderData, useLocation } from "react-router";
 import { PhoneBar } from "@aihot/web/components/shell/PhoneBar";
 import { iframeSrcForPath } from "../nav.ts";
-import { Attribution, BoardDateLine, Subnav } from "./ui.tsx";
+import { BoardDateLine, DataNote, Subnav } from "./ui.tsx";
 import type { EditionPage } from "./workspace-types.ts";
 
 export default function BoardsWorkspacePage() {
@@ -29,7 +29,7 @@ export default function BoardsWorkspacePage() {
         style={{ minHeight: "78vh", height: "78vh" }}
         referrerPolicy="same-origin"
       />
-      <Attribution />
+      <DataNote date={data.latestDate} />
     </div>
   );
 }

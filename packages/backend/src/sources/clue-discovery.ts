@@ -191,7 +191,6 @@ function cardField(chunk: string, classPrefix: string): string | null {
 export function parseBaiduRealtimeHtml(html: string, aggregatorUrl?: string): ClueRecord[] {
   const chunks: string[] = [];
   const re = /<a\b[^>]*data-sf-visited="[^"]+"[^>]*>[\s\S]*?<\/a>/gi;
-  let m: RegExpExecArray | null;
   const found = html.match(re);
   if (found) chunks.push(...found);
   else {

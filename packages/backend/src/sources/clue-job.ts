@@ -24,7 +24,6 @@ import {
   normalizeArticleUrl,
   parseBaiduRealtimeHtml,
   parseMsnRenderImport,
-  isHomepageOrHub,
   STALE_SKIP_MODEL_MS,
   type ClueDiscoveryConfig,
   type ClueRecord,
@@ -35,7 +34,6 @@ import {
   findSameTitleDeepLink,
   isMsnArticleUrl,
   parseMsnRenderedTopic,
-  pickPublisherDeepLink,
 } from "./msn-render.ts";
 import {
   CLUE_MAX_RETRY_ATTEMPTS,

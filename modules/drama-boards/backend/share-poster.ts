@@ -4,7 +4,7 @@ import path from "node:path";
 import { existsSync } from "node:fs";
 import { config, REPO_ROOT } from "@aihot/backend/config";
 import type { BoardPosterInput, PosterBlock, PosterListItem } from "@aihot/backend/media/board-poster";
-import { type BoardRow, type JournalBody, type JournalPick } from "./types.ts";
+import { type BoardRow } from "./types.ts";
 import { badgeLabel, formatDelta, formatHeat, formatShare } from "./format.ts";
 import {
   isBoardId, loadBoards, loadInsights, loadMovers, loadPotential, loadStatus, loadTags,
@@ -12,6 +12,7 @@ import {
 import { loadHighlights } from "./highlights.ts";
 import {
   loadActor, loadDrama, loadJournal, loadLifecycle, localPoster, rankActors,
+  type JournalBody, type JournalPick,
 } from "./snapshot.ts";
 import { EDITION_PUBLIC_DIR } from "../edition-status.ts";
 const BOARD_NAMES: Record<string, string> = {
@@ -367,7 +368,7 @@ export async function buildTagsPoster(boardId: string): Promise<BoardPosterInput
     blocks.push({
       type: "para",
       label: "升温题材",
-      text: rising.map((t) => `${t.tag}（动量 ${t.momentum > 0 ? "+" : ""}${(t.momentum ?? 0).toFixed(2)}）`).join("、"),
+      text: rising.map((t) => `${t.tag}（动量 ${(t.momentum ?? 0) > 0 ? "+" : ""}${(t.momentum ?? 0).toFixed(2)}）`).join("、"),
     });
   }
   const label = result.data.label || BOARD_NAMES[board] || board;

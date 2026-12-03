@@ -105,14 +105,23 @@ export async function renderPublicPages(urls: string[], opts: { timeoutMs: numbe
           const card = await page.waitForSelector('a[href*="/ar-"]', { timeout: Math.max(opts.timeoutMs, 20_000) }).catch(() => null);
           ready = Boolean(card);
           if (card) {
-            await page.evaluate(() => { try { window.scrollBy(0, 900); } catch { /* ignore */ } });
+            await page.evaluate(() => { try { (globalThis as unknown as { scrollBy(x: number, y: number): void }).scrollBy(0, 900); } catch { /* ignore */ } });
             await new Promise((r) => setTimeout(r, 1500));
           }
         }
         const extracted = await page.evaluate(() => {
-          const items = [];
-          const seen = new Set();
-          const walk = (root) => {
+          type NodeListLike<T> = ArrayLike<T> & { forEach(fn: (el: T) => void): void };
+          type El = {
+            href?: string;
+            innerText?: string;
+            textContent?: string | null;
+            shadowRoot: El | null;
+            getAttribute(name: string): string | null;
+            querySelectorAll(selector: string): NodeListLike<El>;
+          };
+          const items: Array<{ href: string; text: string }> = [];
+          const seen = new Set<string>();
+          const walk = (root: El) => {
             root.querySelectorAll("a[href]").forEach((a) => {
               const href = a.href || a.getAttribute("href") || "";
               if (!href || seen.has(href) || !/\/ar-[A-Za-z0-9]+/i.test(href)) return;
@@ -123,6 +132,7 @@ export async function renderPublicPages(urls: string[], opts: { timeoutMs: numbe
               if (node.shadowRoot) walk(node.shadowRoot);
             });
           };
+          const document = (globalThis as unknown as { document: El }).document;
           walk(document);
           const h1 = Array.from(document.querySelectorAll("h1")).map((el) => (el.textContent || "").replace(/\s+/g, " ").trim()).filter(Boolean);
           return { items, h1, arCount: items.length };

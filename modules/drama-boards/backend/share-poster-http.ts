@@ -7,7 +7,6 @@ import { buildSharePoster, PosterNotFound, type PosterKind } from "./share-poste
 
 const POSTER_CACHE = "public, max-age=300, s-maxage=3600, must-revalidate";
 const POSTER_TIMEOUT_MS = 50_000;
-const ZIP_TIMEOUT_MS = 90_000;
 
 type ParsedFile = { id: string; kind: "png" | "json" | "zip"; page: number };
 

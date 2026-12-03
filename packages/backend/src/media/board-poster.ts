@@ -1,8 +1,8 @@
 // Share posters for short-drama boards, journal issues and drama pages.
 // Same visual language as the article poster (1080-wide, teal brand, QR footer).
 // Height grows with content so selected fields are not silently dropped.
-import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { renderSVG } from "uqr";
 import { SITE } from "@aihot/site";
@@ -56,12 +56,6 @@ export type BoardPosterInput = {
   qrHint?: string | null;
   coverDataUri?: string | null;
 };
-
-function cjkWidth(text: string): number {
-  let w = 0;
-  for (const ch of text) w += /[\u0000-\u00ff]/.test(ch) ? 0.55 : 1;
-  return w;
-}
 
 function lineCount(text: string, fontSize: number, width = CONTENT_W): number {
   const per = Math.max(1, width / fontSize);

@@ -1,7 +1,7 @@
 import { Form, useLoaderData, useLocation } from "react-router";
 import { useState } from "react";
 import { SEO_KEYWORDS, SITE } from "@aihot/site";
-import { apiGet, cachedPage, pageHeaders } from "@aihot/web/lib/api.server";
+import { apiGet, cachedPage, pageHeaders, pagePathname } from "@aihot/web/lib/api.server";
 import { pageReuse } from "@aihot/web/lib/page-reuse";
 import { breadcrumbLd, pageMeta, webPageLd } from "@aihot/web/lib/seo";
 import { PhoneBar } from "@aihot/web/components/shell/PhoneBar";
@@ -23,7 +23,7 @@ export async function loader({ request }: { request: Request }) {
   const url = new URL(request.url);
   const q = url.searchParams.get("q") || "";
   const page = url.searchParams.get("page") || "1";
-  const platform = url.pathname.replace(/\/+$/, "").endsWith("/douyin") ? "douyin" : "hongguo";
+  const platform = pagePathname(request).replace(/\/+$/, "").endsWith("/douyin") ? "douyin" : "hongguo";
   const data = await apiGet<Library>(`/api/drama-boards/library?platform=${platform}&q=${encodeURIComponent(q)}&page=${encodeURIComponent(page)}`, { signal: request.signal }).catch(errorPayload);
   return cachedPage(60, data);
 }

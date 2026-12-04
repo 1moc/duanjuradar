@@ -286,7 +286,7 @@ async function defaultGet(url: string): Promise<{ status: number; body: string }
 }
 
 export function douyinDataDir(): string {
-  return process.env.DOUYIN_DATA_DIR || path.join(REPO_ROOT, EDITION_PUBLIC_DIR, "data/douyin");
+  return path.join(REPO_ROOT, EDITION_PUBLIC_DIR, "data/douyin");
 }
 
 function numOrNull(value: unknown): number | null {

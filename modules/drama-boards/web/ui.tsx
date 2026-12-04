@@ -25,7 +25,8 @@ export function Subnav({ current }: { current: string }) {
   return (
     <nav aria-label="短剧榜单栏目" className="mt-4 flex gap-1 overflow-x-auto pb-1 lg:flex-wrap lg:overflow-visible">
       {BOARDS_NAV_ITEMS.map((item) => {
-        const active = current === item.to || (item.to !== "/boards" && current.startsWith(item.to + "/"));
+        const exact = "end" in item && item.end;
+        const active = exact ? current === item.to : current === item.to || (item.to !== "/boards" && current.startsWith(item.to + "/"));
         return (
           <IntentLink
             key={item.to}
@@ -41,7 +42,15 @@ export function Subnav({ current }: { current: string }) {
 }
 
 /** Compact source note. Full license and snapshot details live at /boards/about. */
-export function DataNote({ date, stale }: { date?: string | null; stale?: boolean }) {
+export function DataNote({ date, stale, douyin = false }: { date?: string | null; stale?: boolean; douyin?: boolean }) {
+  if (douyin) {
+    return (
+      <p className="mt-1.5 text-ui-caption leading-relaxed text-ink-4">
+        抖音数据来自官方「抖音短剧榜」H5 游客接口的公开快照（最热 7 部、最新 4 部，推荐与专题只取首屏），不是全平台剧库，也不是实时榜。没有的指标不填写。
+        <IntentLink to="/boards/about" className="ml-1 text-ink-3 underline-offset-2 hover:underline">数据说明</IntentLink>
+      </p>
+    );
+  }
   return (
     <p className="mt-1.5 text-ui-caption leading-relaxed text-ink-4">
       {date ? <>数据截至 {date} 的公开快照</> : "公开快照数据"}

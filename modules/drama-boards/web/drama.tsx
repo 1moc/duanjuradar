@@ -9,7 +9,7 @@ import { PhoneBar, BarButton } from "@aihot/web/components/shell/PhoneBar";
 import { IntentLink } from "@aihot/web/components/ui/IntentLink";
 import { IconCopy } from "@aihot/web/components/icons";
 import type { Screen } from "@aihot/web/components/shell/screens";
-import { BOARD_NAMES, KIND_LABEL, formatWan } from "./format.ts";
+import { BOARD_NAMES, KIND_LABEL, formatHeat, formatWan } from "./format.ts";
 import { DataNote } from "./ui.tsx";
 import { SharePosterActions, SharePosterButton } from "./share-poster.tsx";
 import "./catalog-edition.css";
@@ -47,6 +47,12 @@ type Drama = {
   related?: Related[];
   fetchedAt?: string;
   date?: string | null;
+  platform?: "hongguo" | "douyin";
+  account?: string | null;
+  play_vv?: number | null;
+  hot_rank?: number | null;
+  new_rank?: number | null;
+  counterpart?: { id: string; title: string } | null;
 };
 
 
@@ -120,6 +126,26 @@ export function meta({ loaderData }: { loaderData?: Drama }) {
 
 const RANK_LABEL: Record<string, string> = { hot: "综合榜", real: "真人榜", ai: "AI榜", comic: "漫剧榜" };
 
+function splitCount(n: number | null | undefined): { value: string; unit: string } {
+  const text = formatHeat(n);
+  const match = /^(.*?)(亿|万)$/.exec(text);
+  return match ? { value: match[1]!, unit: match[2]! } : { value: text, unit: "" };
+}
+
+function verifiedDouyinLink(id: string, value?: string | null) {
+  if (!id || !value) return null;
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase();
+    if (url.protocol !== "https:" || url.username || url.password) return null;
+    if (host !== "www.iesdouyin.com" && host !== "iesdouyin.com") return null;
+    if (!url.pathname.includes(id) && url.searchParams.get("object_id") !== id) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
 function verifiedHongguoLink(value?: string | null) {
   if (!value) return null;
   try {
@@ -135,15 +161,22 @@ export default function DramaDetailPage() {
   const data = useLoaderData<typeof loader>();
   const [copied, setCopied] = useState(false);
   const [coverFailed, setCoverFailed] = useState(false);
-  const watch = verifiedHongguoLink(data.watch_url);
+  const douyin = data.platform === "douyin";
+  const watch = douyin ? verifiedDouyinLink(data.id, data.watch_url) : verifiedHongguoLink(data.watch_url);
   const kind = data.kind ? (KIND_LABEL[data.kind] ?? data.kind) : null;
   const metrics = data.metrics ?? { heat: null, fav: null, like: null, rating: null };
-  const kpis: Array<[string, string, string]> = [
-    ["最近热度", formatWan(metrics.heat).value, formatWan(metrics.heat).unit],
-    ["累计收藏", formatWan(metrics.fav).value, formatWan(metrics.fav).unit],
-    ["累计点赞", formatWan(metrics.like).value, formatWan(metrics.like).unit],
-    ["平台评分", metrics.rating != null && Number.isFinite(metrics.rating) ? metrics.rating.toFixed(1) : "—", ""],
-  ];
+  const kpis: Array<[string, string, string]> = douyin
+    ? [
+        data.play_vv != null ? ["累计播放", splitCount(data.play_vv).value, splitCount(data.play_vv).unit] as [string, string, string] : null,
+        metrics.fav != null ? ["累计收藏", splitCount(metrics.fav).value, splitCount(metrics.fav).unit] as [string, string, string] : null,
+        metrics.heat != null ? ["热度值", splitCount(metrics.heat).value, splitCount(metrics.heat).unit] as [string, string, string] : null,
+      ].filter((row): row is [string, string, string] => row != null)
+    : [
+        ["最近热度", formatWan(metrics.heat).value, formatWan(metrics.heat).unit],
+        ["累计收藏", formatWan(metrics.fav).value, formatWan(metrics.fav).unit],
+        ["累计点赞", formatWan(metrics.like).value, formatWan(metrics.like).unit],
+        ["平台评分", metrics.rating != null && Number.isFinite(metrics.rating) ? metrics.rating.toFixed(1) : "—", ""],
+      ];
   const boardKeys = ["hot", "real", "ai", "comic"] as const;
   const current = data.ranks ?? {};
   const credits = data.credits ?? [];
@@ -152,11 +185,13 @@ export default function DramaDetailPage() {
     await copyText(window.location.href);
     setCopied(true);
   }
-  const metaLine = [kind, data.meta.episodes != null ? `${data.meta.episodes} 集` : null, data.meta.first_visible ? `${data.meta.first_visible} 上线` : null].filter(Boolean).join("　/　");
+  const metaLine = douyin
+    ? [data.meta.tags.slice(0, 3).join(" / ") || null, data.meta.episodes != null ? `${data.meta.episodes} 集` : null, data.account ? `账号 ${data.account}` : null].filter(Boolean).join("　/　")
+    : [kind, data.meta.episodes != null ? `${data.meta.episodes} 集` : null, data.meta.first_visible ? `${data.meta.first_visible} 上线` : null].filter(Boolean).join("　/　");
   return (
     <div className="dc-detail pb-10">
       <PhoneBar
-        back={{ to: "/boards/library", label: "短剧库" }}
+        back={{ to: douyin ? "/boards/library/douyin" : "/boards/library", label: douyin ? "抖音剧库" : "短剧库" }}
         title={data.title}
         actions={<SharePosterActions src={`/og/boards/dramas/${encodeURIComponent(data.id)}.png`} title={data.title} fileName={`短剧雷达-${data.title}.png`} extraBar={<BarButton label={copied ? "已复制" : "复制链接"} onClick={copyLink}><IconCopy size={20} /></BarButton>} />}
       />
@@ -164,7 +199,7 @@ export default function DramaDetailPage() {
         <span>
           <IntentLink to="/boards">短剧榜单</IntentLink>
           <span> / </span>
-          <IntentLink to="/boards/library">短剧库</IntentLink>
+          <IntentLink to={douyin ? "/boards/library/douyin" : "/boards/library"}>{douyin ? "抖音剧库" : "短剧库"}</IntentLink>
           <span> / </span>
           <span>剧集详情</span>
         </span>
@@ -189,11 +224,11 @@ export default function DramaDetailPage() {
           <div className="dc-detail-actions">
             {watch ? (
               <a className="dc-watch" href={watch} target="_blank" rel="noopener noreferrer" data-watch-cta="">
-                <img src="/boards-app/assets/hongguo-app-logo.png" width={20} height={20} alt="红果短剧" />
-                去红果观看
+                <img src={douyin ? "/douyin-logo.svg" : "/boards-app/assets/hongguo-app-logo.png"} width={20} height={20} alt={douyin ? "抖音" : "红果短剧"} />
+                {douyin ? "去抖音观看" : "去红果观看"}
               </a>
             ) : (
-              <p>暂无已收录的红果观看链接</p>
+              <p>{douyin ? "暂无已收录的抖音观看链接" : "暂无已收录的红果观看链接"}</p>
             )}
             <span className="hidden lg:inline-flex items-center"><SharePosterButton src={`/og/boards/dramas/${encodeURIComponent(data.id)}.png`} title={data.title} fileName={`短剧雷达-${data.title}.png`} /></span>
             {credits.length > 0 ? <a className="dc-cast-jump" href="#cast">演员表（{credits.length}）</a> : null}
@@ -211,7 +246,7 @@ export default function DramaDetailPage() {
       </dl>
       <div className="dc-detail-body">
         <section className="dj-panel">
-          <TrendChart points={data.points} />
+          <TrendChart points={data.points} rankLabels={douyin ? { hot: "抖音最热榜", newest: "抖音最新榜" } : undefined} />
         </section>
         <div className="dc-detail-side">
         <section className="dj-panel">
@@ -219,7 +254,22 @@ export default function DramaDetailPage() {
           <table className="dj-rank-record">
             <thead><tr><th>榜单</th><th>本期</th><th>最好</th><th>在榜</th></tr></thead>
             <tbody>
-              {boardKeys.map((key) => {
+              {douyin ? (
+                <>
+                  <tr>
+                    <td><IntentLink to="/boards/lists/douyin">抖音最热榜</IntentLink></td>
+                    <td><b>{data.hot_rank != null ? `#${data.hot_rank}` : "—"}</b></td>
+                    <td>—</td>
+                    <td>—</td>
+                  </tr>
+                  <tr>
+                    <td><IntentLink to="/boards/lists/douyin?list=new">抖音最新榜</IntentLink></td>
+                    <td><b>{data.new_rank != null ? `#${data.new_rank}` : "—"}</b></td>
+                    <td>—</td>
+                    <td>—</td>
+                  </tr>
+                </>
+              ) : boardKeys.map((key) => {
                 const days = data.points.filter((p) => Number.isFinite(p.ranks?.[key])).length;
                 const now = current[key];
                 const best = data.best_ranks[key];
@@ -272,16 +322,28 @@ export default function DramaDetailPage() {
       <div className="mt-4 hidden lg:block">
         <button type="button" onClick={copyLink} className="text-ui-label text-ink-3 hover:text-ink">{copied ? "链接已复制" : "复制本页链接"}</button>
       </div>
-      <DataNote date={snapshotDate} />
+      {data.counterpart ? (
+        <section className="dj-panel mt-4">
+          <div className="dj-brandline"><h2>{douyin ? "红果剧库中的同名剧目" : "抖音剧库中的同名剧目"}</h2></div>
+          <p className="mt-2"><IntentLink to={`/boards/dramas/${encodeURIComponent(data.counterpart.id)}`} className="font-semibold text-accent hover:underline">{data.counterpart.title}</IntentLink></p>
+        </section>
+      ) : null}
+      <DataNote date={snapshotDate} douyin={douyin} />
     </div>
   );
 }
 
-function TrendChart({ points }: { points: Point[] }) {
+function trendTick(date: string): string {
+  if (date.length <= 10) return date.slice(5);
+  return date.slice(5, 16).replace("T", " ");
+}
+
+function TrendChart({ points, rankLabels }: { points: Point[]; rankLabels?: Record<string, string> }) {
+  const labels = rankLabels ?? RANK_LABEL;
   const [field, setField] = useState<"heat" | "fav" | "rank">("heat");
   const [selectedBoard, setBoard] = useState("hot");
   const observed = points.filter((p) => p.date && Number.isFinite(Date.parse(p.date))).sort((a, b) => Date.parse(a.date!) - Date.parse(b.date!));
-  const boardOptions = Object.entries(RANK_LABEL).filter(([k]) => observed.some((p) => Number.isFinite(p.ranks?.[k])));
+  const boardOptions = Object.entries(labels).filter(([k]) => observed.some((p) => Number.isFinite(p.ranks?.[k])));
   const board = boardOptions.some(([key]) => key === selectedBoard) ? selectedBoard : (boardOptions[0]?.[0] ?? "hot");
   const records = observed.filter((p) => Number.isFinite(field === "rank" ? p.ranks?.[board] : p[field]));
   const single = records.length === 1 ? records[0] : null;
@@ -313,11 +375,11 @@ function TrendChart({ points }: { points: Point[] }) {
         <>
           <p className="dc-trend-note">已收录 1 期，暂无法比较趋势。</p>
           <div className="dc-trend-single">
-            <strong>{value}</strong><i aria-hidden="true" /><time dateTime={single.date}>{single.date}</time>
+            <strong>{value}</strong><i aria-hidden="true" /><time dateTime={single.date}>{trendTick(single.date!)}</time>
           </div>
         </>
       ) : records.length ? (
-        <ChartCanvas points={field === "rank" ? observed : records} field={field} board={board} />
+        <ChartCanvas points={field === "rank" ? observed : records} field={field} board={board} boardLabel={labels[board] ?? board} />
       ) : (
         <p className="dc-trend-note">暂无可比较的{field === "heat" ? "热度" : field === "fav" ? "收藏" : "名次"}记录。</p>
       )}
@@ -325,18 +387,18 @@ function TrendChart({ points }: { points: Point[] }) {
   );
 }
 
-function ChartCanvas({ points, field, board }: { points: Point[]; field: "heat" | "fav" | "rank"; board: string }) {
+function ChartCanvas({ points, field, board, boardLabel }: { points: Point[]; field: "heat" | "fav" | "rank"; board: string; boardLabel: string }) {
   const [note, setNote] = useState("暂无记录");
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const node = ref.current;
     if (!node) return;
-    const redraw = () => drawTrend(node, points, field, board, setNote);
+    const redraw = () => drawTrend(node, points, field, board, boardLabel, setNote);
     redraw();
     const ro = new ResizeObserver(redraw);
     ro.observe(node);
     return () => ro.disconnect();
-  }, [points, field, board]);
+  }, [points, field, board, boardLabel]);
   return (
     <>
       <canvas role="img" aria-label={`${field === "heat" ? "热度" : field === "fav" ? "收藏" : "名次"}历史趋势`} className="dj-chart" ref={ref} />
@@ -345,7 +407,7 @@ function ChartCanvas({ points, field, board }: { points: Point[]; field: "heat" 
   );
 }
 
-function drawTrend(canvas: HTMLCanvasElement, points: Point[], field: "heat" | "fav" | "rank", board: string, setNote: (s: string) => void) {
+function drawTrend(canvas: HTMLCanvasElement, points: Point[], field: "heat" | "fav" | "rank", board: string, boardLabel: string, setNote: (s: string) => void) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   const w = canvas.clientWidth || 640, h = canvas.clientHeight || 240, ratio = window.devicePixelRatio || 1;
@@ -359,7 +421,7 @@ function drawTrend(canvas: HTMLCanvasElement, points: Point[], field: "heat" | "
   if (field === "rank") {
     const records = points.filter((p) => Number.isFinite(p.ranks?.[board]) && p.date);
     if (!records.length) { setNote("暂无历史名次"); return; }
-    setNote(`${RANK_LABEL[board] ?? board} · ${records.length} 期有名次 · 第 1 名在上，未上榜日期留空`);
+    setNote(`${boardLabel} · ${records.length} 期有名次 · 第 1 名在上，未上榜日期留空`);
     const first = Date.parse(points[0]?.date ?? records[0]!.date!);
     const last = Date.parse(points.at(-1)?.date ?? records.at(-1)!.date!);
     const left = 40, right = w - 22, top = 15, bottom = h - 25;
@@ -383,7 +445,7 @@ function drawTrend(canvas: HTMLCanvasElement, points: Point[], field: "heat" | "
       previous = p;
     }
     ctx.textAlign = "center"; ctx.fillStyle = ink;
-    for (const p of [points[0], points.at(-1)]) if (p?.date) ctx.fillText(p.date.slice(5), x(p), h - 3);
+    for (const p of [points[0], points.at(-1)]) if (p?.date) ctx.fillText(trendTick(p.date), x(p), h - 3);
     return;
   }
   const pts = points.filter((p) => Number.isFinite(p[field]) && p.date);
@@ -412,6 +474,6 @@ function drawTrend(canvas: HTMLCanvasElement, points: Point[], field: "heat" | "
   ctx.strokeStyle = "#547536"; ctx.lineWidth = 2.5; ctx.stroke();
   for (const [x, y] of xy) { ctx.beginPath(); ctx.arc(x, y, 2.8, 0, Math.PI * 2); ctx.fillStyle = "#506e37"; ctx.fill(); }
   ctx.textAlign = "center"; ctx.fillStyle = ink;
-  for (const i of new Set([0, Math.floor((pts.length - 1) / 2), pts.length - 1])) ctx.fillText(pts[i]!.date!.slice(5), xy[i]![0], h - 4);
+  for (const i of new Set([0, Math.floor((pts.length - 1) / 2), pts.length - 1])) ctx.fillText(trendTick(pts[i]!.date!), xy[i]![0], h - 4);
 }
 

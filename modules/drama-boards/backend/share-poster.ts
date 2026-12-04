@@ -15,6 +15,7 @@ import {
   type JournalBody, type JournalPick,
 } from "./snapshot.ts";
 import { EDITION_PUBLIC_DIR } from "../edition-status.ts";
+import { douyinById, isDouyinCoverUrl, loadDouyinSnapshot, type DouyinSeries } from "./douyin.ts";
 const BOARD_NAMES: Record<string, string> = {
   hot: "综合热播榜",
   real: "真人剧榜",
@@ -62,6 +63,19 @@ async function officialSynopsis(id: string): Promise<string> {
   if (!detail.ok) return "暂无简介";
   const text = detail.data.meta.synopsis?.replace(/\s+/g, " ").trim();
   return text || "暂无简介";
+}
+
+async function remoteCover(url: string | null | undefined): Promise<string | null> {
+  if (!url || !isDouyinCoverUrl(url)) return null;
+  try {
+    const { guardedFetch, requireOk } = await import("@aihot/backend/lib/http-fetch");
+    const res = requireOk(await guardedFetch(url, { timeoutMs: 8_000, maxBytes: 2_000_000, headers: { accept: "image/*" } }), url);
+    const sharp = (await import("sharp")).default;
+    const jpeg = await sharp(res.body).resize(160, 214, { fit: "cover" }).jpeg({ quality: 82 }).toBuffer();
+    return `data:image/jpeg;base64,${jpeg.toString("base64")}`;
+  } catch {
+    return null;
+  }
 }
 
 async function maybeCover(id?: string | null, coverPath?: string | null): Promise<string | null> {
@@ -508,11 +522,48 @@ function ratingLine(rating: number | null | undefined, count: number | null | un
   return count != null ? `评分 ${rating}（${count.toLocaleString("zh-CN")} 人）` : `评分 ${rating}`;
 }
 
+async function buildDouyinDramaPoster(series: DouyinSeries, fetchedAt: string): Promise<BoardPosterInput> {
+  const rankBits = [
+    series.hot_rank != null ? `抖音最热榜第 ${series.hot_rank}` : null,
+    series.new_rank != null ? `抖音最新榜第 ${series.new_rank}` : null,
+  ].filter(Boolean);
+  const heatBits = [
+    series.play_vv != null ? `播放 ${formatHeat(series.play_vv)}` : null,
+    series.collect_vv != null ? `收藏 ${formatHeat(series.collect_vv)}` : null,
+    series.hot_value != null ? `热度 ${formatHeat(series.hot_value)}` : null,
+    series.episodes != null ? `${series.episodes} 集` : null,
+  ].filter(Boolean);
+  const blocks: PosterBlock[] = [];
+  if (rankBits.length) blocks.push({ type: "para", label: "排名", text: rankBits.join("　") });
+  if (heatBits.length) blocks.push({ type: "para", label: "数据", text: heatBits.join("　") });
+  blocks.push({ type: "para", label: "官方简介", text: series.synopsis?.replace(/\s+/g, " ").trim() || "暂无简介" });
+  const date = fetchedAt.slice(0, 10);
+  return {
+    kind: "drama",
+    key: series.id,
+    dataDate: date,
+    url: siteUrl(`/boards/dramas/${series.id}`),
+    kicker: "短剧详情",
+    title: series.title,
+    subtitle: [series.account ? `账号 ${series.account}` : null, tagsOf(series.tags)].filter(Boolean).join("　") || null,
+    blocks,
+    note: "数据来自官方「抖音短剧榜」H5 游客接口的公开快照，不是实时榜。热度不是播放量。",
+    qrHint: "扫码打开本剧详情",
+    coverDataUri: await remoteCover(series.cover),
+  };
+}
+
 export async function buildDramaPoster(id: string): Promise<BoardPosterInput> {
   const safe = id.replace(/[^0-9A-Za-z_-]/g, "");
   if (!safe) throw new PosterNotFound("没有这部短剧");
   const result = loadDrama(safe);
-  if (!result.ok) throw new PosterNotFound(result.message || "没有这部短剧");
+  if (!result.ok) {
+    const douyin = await loadDouyinSnapshot();
+    if (!douyin.ok) throw new PosterNotFound(douyin.message || "没有这部短剧");
+    const series = douyinById(douyin.data, safe);
+    if (!series) throw new PosterNotFound("没有这部短剧");
+    return buildDouyinDramaPoster(series, douyin.fetchedAt);
+  }
   const d = result.data;
   const latest = d.latest as { d_heat?: number | null; r_heat?: number | null; deltas?: Record<string, number>; age_days?: number };
   const lastPoint = d.points?.length ? d.points[d.points.length - 1] as { date?: string; rating_count?: number | null; review_count?: number | null } : undefined;

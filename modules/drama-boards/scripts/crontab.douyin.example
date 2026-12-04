@@ -1,0 +1,11 @@
+# 抖音短剧榜游客快照（独立于红果日更）
+# 不要写进 /etc/cron.d/duanjuradar-boards，也不要改那份文件里的时间。
+# 建议单独安装为 /etc/cron.d/duanjuradar-douyin
+# 时区 Asia/Shanghai：09:00、14:00、20:00。
+# 日志 /opt/duanjuradar/var/douyin-update/cron.log
+# 锁 douyin-update.lock，与 daily-update.lock 分开。
+SHELL=/bin/bash
+CRON_TZ=Asia/Shanghai
+0 9 * * * DUANJU_RADAR_ROOT=/opt/duanjuradar /opt/duanjuradar/modules/drama-boards/scripts/douyin_update.sh >> /opt/duanjuradar/var/douyin-update/cron.log 2>&1
+0 14 * * * DUANJU_RADAR_ROOT=/opt/duanjuradar /opt/duanjuradar/modules/drama-boards/scripts/douyin_update.sh >> /opt/duanjuradar/var/douyin-update/cron.log 2>&1
+0 20 * * * DUANJU_RADAR_ROOT=/opt/duanjuradar /opt/duanjuradar/modules/drama-boards/scripts/douyin_update.sh >> /opt/duanjuradar/var/douyin-update/cron.log 2>&1

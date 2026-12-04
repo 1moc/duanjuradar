@@ -5,6 +5,7 @@ import { OutlineSheet, type OutlineEntry } from "../../components/ui/OutlineShee
 import { IconList } from "../../components/icons";
 import { IntentLink } from "../../components/ui/IntentLink";
 import { KindSwitch, ReportArchive, ReportPhoneNav } from "./ReportNav";
+import { DailyColumnSwitch } from "./DailyColumnSwitch";
 
 /**
  * Report pages sit beside their own archive column (desktop from `side`), flush against the site sidebar.
@@ -34,6 +35,10 @@ export function ReportLayout({ kind, index, current, today, outline = [], back, 
           <BarButton label="本期目录" onClick={() => setOutlineOpen(true)}><IconList size={21} /></BarButton>
         )} />
         <div className="side:hidden"><ReportPhoneNav kind={kind} index={index} current={current} today={today} /></div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-card border border-line bg-surface p-2 lg:mt-0">
+          <DailyColumnSwitch active="news" />
+          <div className="hidden lg:block"><KindSwitch kind={kind} phone layoutId="report-daily-compact" /></div>
+        </div>
         {outline.length > 0 && <OutlineSheet title="本期目录" open={outlineOpen} onClose={() => setOutlineOpen(false)} outline={outline} />}
         <div className="mx-auto grid w-full max-w-[1160px] min-w-0 gap-4 pt-4 lg:grid-cols-[minmax(0,1fr)_240px] lg:pt-0 xl:grid-cols-[minmax(0,1fr)_270px]">
           <div className="min-w-0">{children}</div>

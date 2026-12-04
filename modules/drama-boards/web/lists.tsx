@@ -1,4 +1,4 @@
-import { useLoaderData } from "react-router";
+import { useLoaderData, useLocation } from "react-router";
 import { useMemo, useState } from "react";
 import { SEO_KEYWORDS, SITE } from "@aihot/site";
 import { apiGet, cachedPage, pageHeaders } from "@aihot/web/lib/api.server";
@@ -26,13 +26,16 @@ type Board = {
   rows: Array<{
     id: string; rank: number; title: string; heat?: number; delta?: number | null;
     badge?: string | null; is_new?: boolean; tags?: string[]; days_on?: number; fav?: number; cover?: string | null; like?: number;
+    play_vv?: number | null; episodes?: number | null;
   }>;
+  list?: "hot" | "new";
   dropped: Array<{ id?: string; last_rank?: number; title: string }>;
   summary: { count: number; new_entries?: number; dropped?: number };
 };
 
 type ListsOk = {
   ok: true;
+  platform?: "douyin";
   fetchedAt: string;
   sourceUrl: string;
   date: string | null;
@@ -49,25 +52,30 @@ export async function loader({ request, params }: { request: Request; params: { 
   const queried = url.searchParams.get("board");
   if (queried && !params.boardId) return redirect(`/boards/lists/${encodeURIComponent(queried)}`);
   const board = params.boardId || queried || "hot";
-  const data = await apiGet<Lists>(`/api/drama-boards/lists?board=${encodeURIComponent(board)}`, { signal: request.signal }).catch(errorPayload);
+  const list = url.searchParams.get("list") || "";
+  const data = await apiGet<Lists>(`/api/drama-boards/lists?board=${encodeURIComponent(board)}${list ? `&list=${encodeURIComponent(list)}` : ""}`, { signal: request.signal }).catch(errorPayload);
   return cachedPage(60, data);
 }
 
 export function meta({ loaderData }: { loaderData?: Lists }) {
+  const douyin = loaderData && !isFailure(loaderData) && loaderData.platform === "douyin";
   const label = loaderData && !isFailure(loaderData) ? loaderData.board.label : "红果榜单";
   const date = loaderData && !isFailure(loaderData) ? loaderData.date : null;
   const boardId = loaderData && !isFailure(loaderData) ? loaderData.board.id : "hot";
-  const path = boardId === "hot" && !loaderData ? "/boards/lists" : `/boards/lists/${boardId}`;
+  const path = douyin ? "/boards/lists/douyin" : boardId === "hot" && !loaderData ? "/boards/lists" : `/boards/lists/${boardId}`;
+  const description = douyin
+    ? `${label}来自官方「抖音短剧榜」H5 游客接口的公开快照。最热固定 7 部、最新固定 4 部。不是全平台剧库，也不是实时榜。`
+    : date ? `${label}的已发布完整排名（短剧排行榜），数据日期 ${date}。不是实时排行。` : "红果短剧官方热播榜（短剧排行榜）的已发布完整排名。不是实时排行。";
   return pageMeta({
     title: `${label} · 短剧榜单`,
-    description: date ? `${label}的已发布完整排名（短剧排行榜），数据日期 ${date}。不是实时排行。` : "红果短剧官方热播榜（短剧排行榜）的已发布完整排名。不是实时排行。",
+    description,
     path,
     keywords: SEO_KEYWORDS.lists,
     jsonLd: [
       webPageLd({
         path,
         name: `${label} · 短剧榜单`,
-        description: date ? `${label}的已发布完整排名（短剧排行榜），数据日期 ${date}。不是实时排行。` : "红果短剧官方热播榜（短剧排行榜）的已发布完整排名。不是实时排行。",
+        description,
         keywords: SEO_KEYWORDS.lists,
         type: "CollectionPage",
       }),
@@ -78,36 +86,46 @@ export function meta({ loaderData }: { loaderData?: Lists }) {
 
 export default function BoardsListsPage() {
   const data = useLoaderData<typeof loader>();
+  const { pathname } = useLocation();
+  const douyin = data.ok && data.platform === "douyin";
   const title = data.ok ? data.board.label : "红果榜单";
-  const posterSrc = data.ok ? `/og/boards/lists/${encodeURIComponent(data.board.id)}.png` : "";
+  const posterSrc = data.ok && !douyin ? `/og/boards/lists/${encodeURIComponent(data.board.id)}.png` : "";
   const posterFile = data.ok ? `短剧雷达-${title}-${data.board.date ?? data.date ?? "榜单"}.png` : "短剧雷达-榜单.png";
+  const subnav = douyin ? "/boards/lists/douyin" : pathname === "/boards/lists" ? "/boards/lists" : data.ok ? `/boards/lists/${data.board.id}` : "/boards/lists";
   return (
     <div className="pb-10">
       <PhoneBar back={{ to: "/boards", label: "短剧榜单" }} title={title} actions={posterSrc ? <SharePosterActions src={posterSrc} title={title} fileName={posterFile} /> : undefined} />
       <EditionHead
         crumb={<><IntentLink to="/boards">短剧榜单</IntentLink><span> / </span><span>{title}</span></>}
         date={data.ok ? <>数据日期 {data.board.date ?? data.date ?? "未公布"}</> : null}
-        eyebrow="红果榜单"
+        eyebrow={douyin ? "抖音短剧榜" : "红果榜单"}
         title={title}
         actions={posterSrc ? <span className="hidden lg:inline"><SharePosterButton src={posterSrc} title={title} fileName={posterFile} /></span> : undefined}
       />
       {data.ok && <BoardDateLine date={data.board.date ?? data.date} fetchedAt={data.fetchedAt} />}
-      <Subnav current="/boards/lists" />
-      {data.ok && (
+      <Subnav current={subnav} />
+      {douyin ? (
+        <nav aria-label="抖音榜单" className="mt-3 flex gap-1 text-ui-caption-lg font-semibold">
+          <IntentLink to="/boards/lists/douyin" aria-current={data.board.list === "new" ? undefined : "page"} className={`rounded-tile px-2.5 py-2 ${data.board.list === "new" ? "text-ink-3 hover:bg-bg-sunk hover:text-ink" : "bg-accent-soft text-accent"}`}>最热</IntentLink>
+          <IntentLink to="/boards/lists/douyin?list=new" aria-current={data.board.list === "new" ? "page" : undefined} className={`rounded-tile px-2.5 py-2 ${data.board.list === "new" ? "bg-accent-soft text-accent" : "text-ink-3 hover:bg-bg-sunk hover:text-ink"}`}>最新</IntentLink>
+        </nav>
+      ) : data.ok ? (
         <Switcher
           items={data.boardIds}
           current={data.board.id}
           href={(id) => `/boards/lists/${encodeURIComponent(id)}`}
         />
-      )}
+      ) : null}
       {isFailure(data) ? (
         <FailureState data={data} />
       ) : data.empty ? (
         <VacantState title={`${data.board.label}这一期没有可展示的排名`} />
+      ) : data.platform === "douyin" ? (
+        <DouyinListsBody data={data} />
       ) : (
         <ListsBody data={data} />
       )}
-      <DataNote date={data.ok ? (data.date ?? null) : null} />
+      <DataNote date={data.ok ? (data.date ?? null) : null} douyin={Boolean(data.ok && data.platform === "douyin")} />
     </div>
   );
 }
@@ -179,6 +197,50 @@ function OfficialBoardTable({ rows, boardLabel }: { rows: BoardRow[]; boardLabel
         ))}</tbody>
       </table>
     </div>
+  );
+}
+
+function DouyinBoardCard({ row, eager }: { row: BoardRow; eager: boolean }) {
+  return (
+    <li>
+      <IntentLink to={`/boards/dramas/${encodeURIComponent(row.id)}`} className="dj-rank-card">
+        <span className="dj-rank-cover">
+          <RankPoster src={row.cover} title={row.title} eager={eager} />
+          <span className="dj-rank-number" aria-label={`第 ${row.rank} 名`}>{padRank(row.rank)}</span>
+        </span>
+        <span className="dj-rank-content">
+          <span className="dj-rank-meta">
+            <span className="dj-rank-genre">{row.tags?.[0] ?? ""}</span>
+          </span>
+          <span className="dj-rank-title">{row.title}</span>
+          <span className="dj-rank-metrics">
+            {row.play_vv != null && <span><small>播放</small><strong>{formatHeat(row.play_vv)}</strong></span>}
+            {row.fav != null && <span><small>收藏</small><b>{formatHeat(row.fav)}</b></span>}
+            {row.heat != null && <span><small>热度</small><b>{formatHeat(row.heat)}</b></span>}
+          </span>
+        </span>
+        <span className="dj-rank-next" aria-hidden="true">›</span>
+      </IntentLink>
+    </li>
+  );
+}
+
+function DouyinListsBody({ data }: { data: ListsOk }) {
+  const rows = data.board.rows;
+  const [q, setQ] = useState("");
+  const filtered = rows.filter((row) => `${row.title} ${(row.tags ?? []).join(" ")}`.toLowerCase().includes(q.trim().toLowerCase()));
+  return (
+    <section className="pt-2" aria-label={data.board.label}>
+      <div className="dj-stats"><span>本榜 {rows.length} 部</span></div>
+      <div className="dj-toolbar dj-ranks-toolbar">
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索剧名或题材" aria-label="搜索剧名或题材" />
+      </div>
+      {filtered.length === 0 ? <VacantState title="没有符合条件的剧目" /> : (
+        <ul className="dj-rank-grid" aria-label={`${data.board.label}海报卡片`}>
+          {filtered.map((row, index) => <DouyinBoardCard key={row.id} row={row} eager={index < 4} />)}
+        </ul>
+      )}
+    </section>
   );
 }
 

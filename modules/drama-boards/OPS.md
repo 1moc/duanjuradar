@@ -15,3 +15,10 @@
 期刊在 worker 容器执行（`JOURNAL_CMD`），不在宿主机直接用密钥调用。幂等 subject：`journal:{kind}:{slug}:boards-journal-v1`。
 海报缓存脚本：`cache_posters.py`，来源仅 `pN-novel.byteimg.com/novel-pic/`，Referer 为红果公开站。
 覆盖报告：`coverage_report.py`（按页面分母分子）。
+
+抖音短剧榜是另一条任务，不并进上面的窗口，也不共用 `daily-update.lock`。
+入口：`modules/drama-boards/scripts/douyin_update.sh`。
+示例 crontab：`modules/drama-boards/scripts/crontab.douyin.example`（建议单独的 `/etc/cron.d/duanjuradar-douyin`）。
+时区 Asia/Shanghai，每天 09:00、14:00、20:00。日志：`/opt/duanjuradar/var/douyin-update/`。
+只请求官方游客接口 `/aweme/v1/series/` 的 billboard、suggestion 首屏、topic/cards。
+快照写在 `apps/web/public/boards-app/data/douyin/`（`snapshots/`、`catalog.json`、`history.json`），不改红果数据目录。

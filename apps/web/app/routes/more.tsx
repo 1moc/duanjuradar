@@ -13,7 +13,7 @@ import { setFontPreference, useFontPreference, useStarred } from "../lib/local-s
 import { Select } from "../components/ui/Controls";
 import { ThemeSwitch } from "../components/shell/ThemeSwitch";
 import { Filings } from "../components/shell/Filings";
-import { IconBookmark, IconChevronRight, IconFlame, IconGrid, IconHeart, IconMail, IconMessage, IconMoon, IconPlug, IconSparkles } from "../components/icons";
+import { IconBookmark, IconChevronRight, IconDownload, IconFlame, IconGrid, IconHeart, IconMail, IconMessage, IconMoon, IconPlug, IconSparkles } from "../components/icons";
 
 export const handle: Screen = { tab: "me", name: "我的" };
 
@@ -39,6 +39,7 @@ const tools = (): Row[] => [
   ...webModules().flatMap((m) => m.tools ?? []),
   ...(hotInNav ? [{ to: "/hot", label: "全站热点", icon: <IconFlame size={20} /> }] : []),
   ...(topicsInNav ? [{ to: "/topics", label: "资讯分类", icon: <IconGrid size={20} /> }] : []),
+  { to: "/boards/downloads", label: "数据下载", icon: <IconDownload size={20} /> },
   { to: "/agent", label: "Agent 接入", icon: <IconPlug size={20} />, detail: agentWays().slice(0, 3).join(" · ") },
 ];
 

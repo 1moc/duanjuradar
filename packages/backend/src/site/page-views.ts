@@ -24,9 +24,10 @@ const BOT = /bot|crawler|spider|crawling|slurp|wget|curl|python-requests|httpcli
 
 const ALLOWED = new Set([
   "/", "/all", "/about", "/agent", "/changelog", "/feedback", "/starred", "/more",
-  "/privacy", "/terms", "/daily", "/weekly", "/monthly", "/boards",
+  "/privacy", "/terms", "/daily", "/weekly", "/monthly", "/boards", "/stats",
   "/boards/lists", "/boards/actors", "/boards/movers", "/boards/potential",
-  "/boards/tags", "/boards/structure", "/boards/library", "/boards/journal",
+  "/boards/tags", "/boards/structure", "/boards/library", "/boards/library/douyin",
+  "/boards/journal", "/boards/journal/archive",
   "/boards/downloads", "/boards/about",
 ]);
 
@@ -361,6 +362,53 @@ export async function loadPageViewStats(): Promise<PageViewStats> {
 }
 
 /** Test helper: drop in-memory dedup and rate windows. */
+export type PublicVisitors = {
+  timezone: typeof TIMEZONE;
+  /** Distinct visitors still retained. Null when UV collection has not started or the read failed. */
+  visitors: number | null;
+  /** Days that have visitor rows. Days without rows are omitted, not filled with 0. */
+  days: Array<{ day: string; visitors: number }>;
+  visitorMetricsStartedAt: string | null;
+};
+
+/**
+ * Public aggregate only. No hashes, cookies, or addresses. A failed read or a site that has not
+ * started UV collection returns visitors: null so the page can leave the number blank.
+ */
+export async function loadPublicVisitors(): Promise<PublicVisitors> {
+  const empty = (started: string | null): PublicVisitors => ({
+    timezone: TIMEZONE, visitors: null, days: [], visitorMetricsStartedAt: started,
+  });
+  try {
+    const started = await sql<{ value_at: Date }[]>`
+      SELECT value_at FROM site_stats_meta WHERE key = 'visitor_metrics_started_at'
+    `;
+    const startedAt = started[0]?.value_at;
+    if (!startedAt) return empty(null);
+    const days = await sql<{ day: string; visitors: number }[]>`
+      SELECT day::text AS day, count(DISTINCT visitor_hash)::int AS visitors
+      FROM page_view_visitors
+      WHERE day >= (timezone(${TIMEZONE}, ${startedAt}))::date
+      GROUP BY day
+      ORDER BY day
+    `;
+    const total = await sql<{ visitors: number }[]>`
+      SELECT count(DISTINCT visitor_hash)::int AS visitors
+      FROM page_view_visitors
+      WHERE day >= (timezone(${TIMEZONE}, ${startedAt}))::date
+    `;
+    const visitors = total[0]?.visitors;
+    return {
+      timezone: TIMEZONE,
+      visitors: typeof visitors === "number" ? visitors : null,
+      days: days.filter((row) => typeof row.visitors === "number"),
+      visitorMetricsStartedAt: new Date(startedAt).toISOString(),
+    };
+  } catch {
+    return empty(null);
+  }
+}
+
 export function resetPageViewMemory(): void {
   dedup.clear();
   rates.clear();

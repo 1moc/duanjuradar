@@ -48,6 +48,12 @@ type OverviewOk = {
     source?: string;
     cards: Array<{ kind: string; title: string; text: string; drama_id?: string; cover?: string | null }>;
   };
+  douyin?: {
+    fetchedAt: string;
+    date: string;
+    count: number;
+    lead: Array<{ id: string; rank: number; title: string; heat?: number; cover?: string | null; tags?: string[] }>;
+  } | null;
 };
 
 type Overview = OverviewOk | Failure;
@@ -91,7 +97,7 @@ export default function BoardsOverviewPage() {
         <h1 data-page-title="" className="text-ui-heading-lg font-semibold leading-[1.3] text-ink">榜单总览</h1>
         {data.ok ? <span className="hidden lg:inline"><SharePosterButton src="/og/boards/overview.png" title="榜单总览" fileName={`短剧雷达-榜单总览-${data.status.latest_date ?? "快照"}.png`} /></span> : null}
         </div>
-        <p className="mt-1.5 text-ui-label leading-relaxed text-ink-3">按综合、真人、AI、漫剧四个官方榜展示已发布的公开快照。</p>
+        <p className="mt-1.5 text-ui-label leading-relaxed text-ink-3">红果榜单保留综合、真人、AI、漫剧四个官方榜的公开快照，并另有抖音最热榜。</p>
         {data.ok && (
           <BoardDateLine
             date={data.status.latest_date}
@@ -156,6 +162,23 @@ export default function BoardsOverviewPage() {
               ))}
             </div>
           )}
+          {data.douyin && data.douyin.lead.length > 0 ? (
+            <section aria-labelledby="board-douyin" className="pt-8">
+              <div className="flex items-baseline justify-between gap-3">
+                <h2 id="board-douyin" className="text-ui-body font-bold text-ink">抖音最热榜</h2>
+                <p className="text-ui-caption text-ink-4">{data.douyin.count} 部 · 官方游客接口</p>
+              </div>
+              <ul className="mt-3 divide-y divide-line-soft overflow-hidden rounded-card border border-line bg-surface">
+                {data.douyin.lead.map((row) => (
+                  <RankRow key={row.id} id={row.id} rank={row.rank} title={row.title} heat={row.heat} tags={row.tags} cover={row.cover} />
+                ))}
+              </ul>
+              <IntentLink to="/boards/lists/douyin" className="mt-2 inline-flex items-center gap-1 text-ui-caption-lg font-medium text-accent">
+                查看完整抖音最热榜
+                <IconChevronRight size={14} />
+              </IntentLink>
+            </section>
+          ) : null}
           <p className="mt-8 text-ui-caption text-ink-4">热度数字按快照发布值换算展示，例如 {formatHeat(100_000_000)}。</p>
           <DataNote date={data.status.latest_date} stale={data.status.stale} />
         </>

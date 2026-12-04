@@ -18,7 +18,6 @@ import { Kicker } from "../../components/ui/Kicker";
 import type { OutlineEntry } from "../../components/ui/OutlineSheet";
 import { SourceAvatar } from "../../components/ui/SourceAvatar";
 import { Halftone } from "./Halftone";
-import { KindSwitch } from "./ReportNav";
 import { Nameplate } from "./Nameplate";
 import { IssueDots } from "./IssueDots";
 import { Picture } from "../../components/ui/Picture";
@@ -47,13 +46,6 @@ function Masthead({ report, index, quiet }: { report: ReportDetail; index: Repor
           <div className="rounded-tile border border-line bg-surface px-3 py-2 text-ui-caption text-ink-2">
             <time dateTime={report.key}>{dateLine(report.kind, report.key)}</time><span className="ml-2 text-ink-3">{EDITION[report.kind]}</span>
           </div>
-        </div>
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-card border border-line bg-surface p-2">
-          <nav aria-label="切换日报栏目" className="flex flex-wrap gap-1 text-ui-caption-lg font-semibold">
-            <span className="rounded-tile bg-accent-soft px-2.5 py-2 text-accent">行业资讯日报</span>
-            <IntentLink to="/boards/journal" className="rounded-tile px-2.5 py-2 text-ink-3 hover:bg-bg-sunk hover:text-ink">红果榜单日报</IntentLink>
-          </nav>
-          <div className="hidden lg:block"><KindSwitch kind={report.kind} phone layoutId="report-daily-compact" /></div>
         </div>
         {!quiet && (
           <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">

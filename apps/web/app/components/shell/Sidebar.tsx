@@ -6,6 +6,7 @@ import { SITE } from "@aihot/site";
 import { RingMark, Wordmark } from "@aihot/site/brand/Logo.tsx";
 import { useChangelogSeen } from "../../lib/local-state";
 import { activeSidebarItem, rail, railIsActive, sidebar, type NavItem } from "./nav";
+import { accumulationDays, formatVisitorCount } from "../../lib/visitor-label";
 import { useScreen } from "./screens";
 import { ThemeSwitch } from "./ThemeSwitch";
 import { Filings } from "./Filings";
@@ -81,7 +82,7 @@ function Rail({ dot }: { dot: boolean }) {
   );
 }
 
-export function Sidebar({ changelogVersion }: { changelogVersion: string | null }) {
+export function Sidebar({ changelogVersion, visitors, today }: { changelogVersion: string | null; visitors: number | null; today: string }) {
   const dot = useChangelogDot(changelogVersion);
   const { pathname } = useLocation();
   const [columnRef, columnOverscroll] = useContainedScroll<HTMLElement>();
@@ -130,6 +131,14 @@ export function Sidebar({ changelogVersion }: { changelogVersion: string | null 
               </a>
             )}
             <ThemeSwitch className="min-w-0 flex-1 touch:h-11" />
+          </div>
+          <div className="flex items-baseline justify-between gap-3 px-1 text-ui-caption-sm text-ink-4">
+            <IntentLink to="/boards/journal/archive" className="min-w-0 hover:text-ink-2">
+              数据积累 <span className="num text-ink-3">{accumulationDays(today)}</span> 天
+            </IntentLink>
+            <IntentLink to="/stats" className="shrink-0 hover:text-ink-2">
+              访客{visitors != null && formatVisitorCount(visitors) ? <> <span className="num text-ink-3">{formatVisitorCount(visitors)}</span></> : null}
+            </IntentLink>
           </div>
           {/* Centred under the buttons; the full width keeps the longer public-security number on one line. */}
           <div className="-mx-1 flex flex-col items-center gap-1.5">

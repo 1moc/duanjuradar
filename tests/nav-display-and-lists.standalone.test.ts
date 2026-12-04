@@ -14,25 +14,29 @@ test("board column display names change without changing routes", () => {
   const items = [...nav.matchAll(/\{\s*to: "([^"]+)",\s*label: "([^"]+)"/g)].map((m) => [m[1], m[2]]);
   assert.deepEqual(items, [
     ["/boards", "榜单总览"],
-    ["/boards/journal", "红果榜单日报"],
+    ["/boards/lists/hot", "热播榜"],
+    ["/boards/lists/real", "真人剧热播榜"],
+    ["/boards/lists/ai", "AI剧热播榜"],
+    ["/boards/lists/comic", "漫剧热播榜"],
+    ["/boards/lists/douyin", "抖音最热榜"],
     ["/boards/lists", "红果榜单"],
     ["/boards/actors", "演员榜"],
     ["/boards/movers", "飙升榜"],
     ["/boards/potential", "潜力新剧"],
     ["/boards/tags", "题材分布"],
     ["/boards/structure", "榜单结构"],
-    ["/boards/library", "短剧库"],
-    ["/boards/downloads", "数据下载"],
   ]);
+  assert.equal(nav.includes("抖音最新榜"), false);
 });
 
 test("content column display names change without changing routes, and 资讯总览 is the /all page name", () => {
   const nav = read("apps/web/app/components/shell/nav.ts");
   assert.match(nav, /title: "阅读与查数"/);
   assert.match(nav, /\{ to: "\/", label: "资讯"/);
-  assert.match(nav, /\{ to: "\/daily", label: "日报"/);
-  assert.match(nav, /\{ to: "\/boards\/lists\/hot", label: "榜单"/);
+  assert.match(nav, /\{ to: "\/boards\/journal", label: "日报"/);
+  assert.match(nav, /\{ to: "\/boards", label: "榜单"/);
   assert.match(nav, /\{ to: "\/boards\/library", label: "剧库"/);
+  assert.match(nav, /\{ to: "\/boards\/downloads", label: "数据下载"/);
 
   const allPage = read("apps/web/app/routes/all.tsx");
   assert.match(allPage, /name: "资讯总览"/);

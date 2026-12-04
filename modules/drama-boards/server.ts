@@ -9,6 +9,8 @@ import { loadHighlights } from "./backend/highlights.ts";
 import {
   aboutPayload, dramaHasSubstance, listJournal, loadActor, loadCatalog, loadDrama, loadExports, loadJournal, loadLifecycle, localPoster, rankActors,
 } from "./backend/snapshot.ts";
+import { douyinById, loadDouyinSnapshot, matchDramaTitle, type DouyinSeries } from "./backend/douyin.ts";
+import { beijingDate } from "@aihot/contracts/time";
 
 
 function coverize(value: unknown): unknown {
@@ -64,6 +66,7 @@ export default defineServerModule({
           lead: s.lead.map((row) => ({ ...row, cover: localPoster(row.id) })),
         })),
         highlights: loadHighlights(status.data.latest_date, insights.ok ? insights.data : { date: status.data.latest_date, items: [] }),
+        douyin: await douyinLead(),
         attribution: ATTRIBUTION,
         source: DEFAULT_SOURCE,
       };
@@ -72,6 +75,7 @@ export default defineServerModule({
 
     app.get("/api/drama-boards/lists", async (req, reply) => {
       const board = String((req.query as { board?: string }).board || "hot");
+      if (board === "douyin") return replyDouyinList(req, reply);
       if (!isBoardId(board)) return reply.code(400).send({ ok: false, reason: "not_found", message: "未知的榜单" });
       const result = await loadBoards();
       if (!result.ok) {
@@ -147,6 +151,8 @@ export default defineServerModule({
     app.get("/api/drama-boards/library", async (req, reply) => {
       const q = String((req.query as { q?: string }).q || "").trim().slice(0, 80);
       const page = Math.max(1, Number((req.query as { page?: string }).page) || 1);
+      const platform = String((req.query as { platform?: string }).platform || "");
+      if (platform === "douyin") return replyDouyinLibrary(reply, q, page);
       const size = 40;
       let items = loadCatalog();
       if (q) items = items.filter((d) => d.title.includes(q) || d.tags.some((t) => t.includes(q)) || d.id.includes(q));
@@ -161,12 +167,37 @@ export default defineServerModule({
     app.get("/api/drama-boards/dramas/:id", async (req, reply) => {
       const id = String((req.params as { id: string }).id || "").slice(0, 80);
       const result = loadDrama(id);
-      if (!result.ok) {
-        const { cache, body } = send(result);
-        return reply.header("cache-control", cache).status(result.reason === "not_found" ? 404 : 200).send(body);
+      if (result.ok) {
+        const douyin = await loadDouyinSnapshot();
+        const counterpart = douyin.ok ? matchDramaTitle(result.data.title, douyin.data.library) : null;
+        return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({
+          ok: true, fetchedAt: result.fetchedAt, sourceUrl: result.sourceUrl, ...result.data,
+          platform: "hongguo",
+          counterpart: counterpart ? { id: counterpart.id, title: counterpart.title } : null,
+          attribution: ATTRIBUTION, source: DEFAULT_SOURCE,
+        });
       }
-      return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({
-        ok: true, fetchedAt: result.fetchedAt, sourceUrl: result.sourceUrl, ...result.data,
+      const douyin = await loadDouyinSnapshot();
+      if (douyin.ok) {
+        const series = douyinById(douyin.data, id);
+        if (!series) {
+          const { cache, body } = send(result);
+          return reply.header("cache-control", cache).status(404).send(body);
+        }
+        const counterpart = matchDramaTitle(series.title, loadCatalog());
+        return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({
+          ok: true,
+          fetchedAt: douyin.fetchedAt,
+          sourceUrl: douyin.sourceUrl,
+          ...douyinDramaPayload(series),
+          platform: "douyin",
+          counterpart: counterpart ? { id: counterpart.id, title: counterpart.title } : null,
+          attribution: ATTRIBUTION,
+          source: DEFAULT_SOURCE,
+        });
+      }
+      return reply.code(503).header("cache-control", "public, max-age=30").send({
+        ok: false, reason: douyin.reason, message: douyin.message, fetchedAt: douyin.fetchedAt, sourceUrl: douyin.sourceUrl,
         attribution: ATTRIBUTION, source: DEFAULT_SOURCE,
       });
     });
@@ -248,6 +279,9 @@ export default defineServerModule({
         { loc: "/boards/lists/real", changefreq: "daily" as const, priority: 0.5 },
         { loc: "/boards/lists/ai", changefreq: "daily" as const, priority: 0.5 },
         { loc: "/boards/lists/comic", changefreq: "daily" as const, priority: 0.5 },
+        { loc: "/boards/lists/douyin", changefreq: "daily" as const, priority: 0.5 },
+        { loc: "/boards/library/douyin", changefreq: "daily" as const, priority: 0.4 },
+        { loc: "/boards/journal/archive", changefreq: "daily" as const, priority: 0.4 },
         { loc: "/boards/actors", changefreq: "daily" as const, priority: 0.5 },
         { loc: "/boards/movers", changefreq: "daily" as const, priority: 0.5 },
         { loc: "/boards/potential", changefreq: "daily" as const, priority: 0.5 },
@@ -270,7 +304,9 @@ export default defineServerModule({
   llms: () => ({
     pages: [
       "/boards 短剧榜单总览（公开快照数据，不是实时排行）",
-      "/boards/lists 四个官方榜",
+      "/boards/lists 红果四个官方榜",
+      "/boards/lists/douyin 抖音最热榜（官方游客接口公开快照，最热 7 部）",
+      "/boards/library/douyin 抖音剧库（推荐首屏与专题去重，不是全平台剧库）",
       "/boards/actors 演员榜",
       "/boards/movers 飙升与下滑",
       "/boards/potential 潜力新剧",
@@ -285,6 +321,118 @@ export default defineServerModule({
   agent: {
     pages: [
       { ask: "红果短剧官方榜单最近一天的情况", where: "/boards" },
+      { ask: "抖音最热榜现在有哪些剧", where: "/boards/lists/douyin" },
     ],
   },
 });
+
+function douyinPublic(series: DouyinSeries, rank: number | null) {
+  return {
+    id: series.id,
+    rank: rank ?? 0,
+    title: series.title,
+    heat: series.hot_value ?? undefined,
+    play_vv: series.play_vv,
+    fav: series.collect_vv ?? undefined,
+    tags: series.tags,
+    cover: series.cover,
+    episodes: series.episodes,
+  };
+}
+
+function douyinDramaPayload(series: DouyinSeries) {
+  return {
+    id: series.id,
+    title: series.title,
+    url: series.share_url,
+    watch_url: series.share_url,
+    kind: null,
+    account: series.account,
+    play_vv: series.play_vv,
+    hot_rank: series.hot_rank,
+    new_rank: series.new_rank,
+    meta: {
+      tags: series.tags,
+      synopsis: series.synopsis,
+      cover: series.cover,
+      episodes: series.episodes,
+    },
+    best_ranks: {},
+    ranks: {},
+    metrics: { heat: series.hot_value, fav: series.collect_vv, like: null, rating: null },
+    latest: {},
+    points: [],
+    credits: [],
+    related: [],
+  };
+}
+
+async function douyinLead() {
+  const snap = await loadDouyinSnapshot();
+  if (!snap.ok) return null;
+  return {
+    fetchedAt: snap.fetchedAt,
+    date: beijingDate(new Date(snap.fetchedAt)),
+    count: snap.data.hot.length,
+    lead: snap.data.hot.slice(0, 5).map((row) => douyinPublic(row, row.hot_rank)),
+  };
+}
+
+async function replyDouyinList(req: { query: unknown }, reply: { header: (k: string, v: string) => { send: (b: unknown) => unknown }; send: (b: unknown) => unknown }) {
+  const list = String((req.query as { list?: string }).list || "") === "new" ? "new" : "hot";
+  const snap = await loadDouyinSnapshot();
+  if (!snap.ok) {
+    return reply.header("cache-control", "public, max-age=30").send({ ...snap, attribution: ATTRIBUTION, source: DEFAULT_SOURCE });
+  }
+  const rows = list === "new" ? snap.data.newest : snap.data.hot;
+  const date = beijingDate(new Date(snap.fetchedAt));
+  return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({
+    ok: true,
+    platform: "douyin",
+    fetchedAt: snap.fetchedAt,
+    sourceUrl: snap.sourceUrl,
+    date,
+    prev_date: null,
+    board: {
+      id: "douyin",
+      label: list === "new" ? "抖音最新榜" : "抖音最热榜",
+      list,
+      date,
+      prev_date: null,
+      rows: rows.map((row) => douyinPublic(row, list === "new" ? row.new_rank : row.hot_rank)),
+      dropped: [],
+      summary: { count: rows.length },
+    },
+    boardIds: [],
+    empty: rows.length === 0,
+    attribution: ATTRIBUTION,
+    source: DEFAULT_SOURCE,
+  });
+}
+
+async function replyDouyinLibrary(reply: { header: (k: string, v: string) => { send: (b: unknown) => unknown } }, q: string, page: number) {
+  const snap = await loadDouyinSnapshot();
+  if (!snap.ok) {
+    return reply.header("cache-control", "public, max-age=30").send({ ...snap, attribution: ATTRIBUTION, source: DEFAULT_SOURCE });
+  }
+  const size = 40;
+  let items = snap.data.library;
+  if (q) {
+    items = items.filter((d) => d.title.includes(q) || d.tags.some((t) => t.includes(q)) || d.topics.some((t) => t.includes(q)) || d.id.includes(q));
+  }
+  const start = (page - 1) * size;
+  return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({
+    ok: true,
+    platform: "douyin",
+    q,
+    page,
+    size,
+    total: items.length,
+    pages: Math.max(1, Math.ceil(items.length / size) || 1),
+    items: items.slice(start, start + size).map((d) => ({
+      id: d.id, title: d.title, tags: d.tags, cover: d.cover, play_vv: d.play_vv, heat: d.hot_value ?? undefined,
+    })),
+    attribution: ATTRIBUTION,
+    source: DEFAULT_SOURCE,
+  });
+}

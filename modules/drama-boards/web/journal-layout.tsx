@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { IntentLink } from "@aihot/web/components/ui/IntentLink";
 import { PhoneBar } from "@aihot/web/components/shell/PhoneBar";
+import { DailyColumnSwitch } from "@aihot/web/features/report/DailyColumnSwitch";
 import type { JournalKind, JournalIndexEntry } from "./journal-format.ts";
 import { JournalArchive, JournalKindSwitch, JournalPhoneNav } from "./journal-nav.tsx";
 
@@ -23,10 +23,7 @@ export function JournalLayout({ kind, issues, current, today, actions, children 
         <PhoneBar center={<JournalKindSwitch kind={kind} issues={issues} phone />} actions={actions} />
         <div className="side:hidden"><JournalPhoneNav kind={kind} issues={issues} current={current} today={today} /></div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-card border border-line bg-surface p-2 lg:mt-0">
-          <nav aria-label="切换日报栏目" className="flex flex-wrap gap-1 text-ui-caption-lg font-semibold">
-            <span className="rounded-tile bg-accent-soft px-2.5 py-2 text-accent">红果榜单日报</span>
-            <IntentLink to="/daily" className="rounded-tile px-2.5 py-2 text-ink-3 hover:bg-bg-sunk hover:text-ink">行业资讯日报</IntentLink>
-          </nav>
+          <DailyColumnSwitch active="boards" />
           <div className="hidden lg:block"><JournalKindSwitch kind={kind} issues={issues} phone layoutId="journal-daily-compact" /></div>
         </div>
         {children}

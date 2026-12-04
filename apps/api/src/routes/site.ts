@@ -20,7 +20,7 @@ import { registerFeedback } from "./feedback.ts";
 import { loadHot, loadStoryDetail, resolveStory } from "@aihot/backend/publication/stories";
 import { listReports, loadReport, reportNavigation, loadReportNavigation, loadReportMonth, type ReportKind } from "@aihot/backend/publication/reports";
 import { looseQuery, QueryError, sendJsonWithEtag, sendProblem } from "../http/respond.ts";
-import { recordPageView } from "@aihot/backend/site/page-views";
+import { loadPublicVisitors, recordPageView } from "@aihot/backend/site/page-views";
 
 type Handler = (req: FastifyRequest, reply: FastifyReply) => Promise<unknown>;
 
@@ -151,6 +151,12 @@ export function registerSite(app: FastifyInstance) {
   }));
 
   registerFeedback(app);
+
+  app.get("/api/site/visitors", siteHandler(async (_req, reply) => {
+    const data = await loadPublicVisitors();
+    reply.header("Cache-Control", "public, max-age=60");
+    return reply.send(data);
+  }));
 
   app.post("/api/site/page-view", async (req, reply) => {
     reply.header("Cache-Control", "no-store");

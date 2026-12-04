@@ -37,6 +37,7 @@ export default [
   route("privacy", "routes/privacy.tsx"),
   route("contact", "routes/contact.tsx"),
   route("changelog", "routes/changelog.tsx"),
+  route("stats", "routes/stats.tsx"),
   route("feedback", "routes/feedback.tsx"),
   route("more", "routes/more.tsx"),
   route("starred", "routes/starred.tsx"),

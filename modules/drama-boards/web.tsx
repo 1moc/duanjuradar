@@ -5,14 +5,16 @@ import { BOARDS_NAV_ITEMS, BOARDS_SECTION, BOARDS_TAB } from "./nav.ts";
 const ICONS: Record<string, typeof IconChart> = {
   "/boards": IconChart,
   "/boards/lists": IconFlame,
+  "/boards/lists/hot": IconFlame,
+  "/boards/lists/real": IconFlame,
+  "/boards/lists/ai": IconSparkles,
+  "/boards/lists/comic": IconGrid,
+  "/boards/lists/douyin": IconFlame,
   "/boards/actors": IconGrid,
   "/boards/movers": IconSparkles,
   "/boards/potential": IconBolt,
   "/boards/tags": IconGrid,
   "/boards/structure": IconChart,
-  "/boards/library": IconGrid,
-  "/boards/journal": IconSparkles,
-  "/boards/downloads": IconBolt,
 };
 
 export default defineWebModule({

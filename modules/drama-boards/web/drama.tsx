@@ -9,7 +9,7 @@ import { PhoneBar, BarButton } from "@aihot/web/components/shell/PhoneBar";
 import { IntentLink } from "@aihot/web/components/ui/IntentLink";
 import { IconCopy } from "@aihot/web/components/icons";
 import type { Screen } from "@aihot/web/components/shell/screens";
-import { BOARD_NAMES, KIND_LABEL, formatWan } from "./format.ts";
+import { BOARD_NAMES, KIND_LABEL, formatHeat, formatWan } from "./format.ts";
 import { DataNote } from "./ui.tsx";
 import { SharePosterActions, SharePosterButton } from "./share-poster.tsx";
 import "./catalog-edition.css";
@@ -47,6 +47,12 @@ type Drama = {
   related?: Related[];
   fetchedAt?: string;
   date?: string | null;
+  platform?: "hongguo" | "douyin";
+  account?: string | null;
+  play_vv?: number | null;
+  hot_rank?: number | null;
+  new_rank?: number | null;
+  counterpart?: { id: string; title: string } | null;
 };
 
 
@@ -120,6 +126,26 @@ export function meta({ loaderData }: { loaderData?: Drama }) {
 
 const RANK_LABEL: Record<string, string> = { hot: "综合榜", real: "真人榜", ai: "AI榜", comic: "漫剧榜" };
 
+function splitCount(n: number | null | undefined): { value: string; unit: string } {
+  const text = formatHeat(n);
+  const match = /^(.*?)(亿|万)$/.exec(text);
+  return match ? { value: match[1]!, unit: match[2]! } : { value: text, unit: "" };
+}
+
+function verifiedDouyinLink(id: string, value?: string | null) {
+  if (!id || !value) return null;
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase();
+    if (url.protocol !== "https:" || url.username || url.password) return null;
+    if (host !== "www.iesdouyin.com" && host !== "iesdouyin.com") return null;
+    if (!url.pathname.includes(id) && url.searchParams.get("object_id") !== id) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
 function verifiedHongguoLink(value?: string | null) {
   if (!value) return null;
   try {
@@ -135,15 +161,22 @@ export default function DramaDetailPage() {
   const data = useLoaderData<typeof loader>();
   const [copied, setCopied] = useState(false);
   const [coverFailed, setCoverFailed] = useState(false);
-  const watch = verifiedHongguoLink(data.watch_url);
+  const douyin = data.platform === "douyin";
+  const watch = douyin ? verifiedDouyinLink(data.id, data.watch_url) : verifiedHongguoLink(data.watch_url);
   const kind = data.kind ? (KIND_LABEL[data.kind] ?? data.kind) : null;
   const metrics = data.metrics ?? { heat: null, fav: null, like: null, rating: null };
-  const kpis: Array<[string, string, string]> = [
-    ["最近热度", formatWan(metrics.heat).value, formatWan(metrics.heat).unit],
-    ["累计收藏", formatWan(metrics.fav).value, formatWan(metrics.fav).unit],
-    ["累计点赞", formatWan(metrics.like).value, formatWan(metrics.like).unit],
-    ["平台评分", metrics.rating != null && Number.isFinite(metrics.rating) ? metrics.rating.toFixed(1) : "—", ""],
-  ];
+  const kpis: Array<[string, string, string]> = douyin
+    ? [
+        data.play_vv != null ? ["累计播放", splitCount(data.play_vv).value, splitCount(data.play_vv).unit] as [string, string, string] : null,
+        metrics.fav != null ? ["累计收藏", splitCount(metrics.fav).value, splitCount(metrics.fav).unit] as [string, string, string] : null,
+        metrics.heat != null ? ["热度值", splitCount(metrics.heat).value, splitCount(metrics.heat).unit] as [string, string, string] : null,
+      ].filter((row): row is [string, string, string] => row != null)
+    : [
+        ["最近热度", formatWan(metrics.heat).value, formatWan(metrics.heat).unit],
+        ["累计收藏", formatWan(metrics.fav).value, formatWan(metrics.fav).unit],
+        ["累计点赞", formatWan(metrics.like).value, formatWan(metrics.like).unit],
+        ["平台评分", metrics.rating != null && Number.isFinite(metrics.rating) ? metrics.rating.toFixed(1) : "—", ""],
+      ];
   const boardKeys = ["hot", "real", "ai", "comic"] as const;
   const current = data.ranks ?? {};
   const credits = data.credits ?? [];
@@ -152,11 +185,13 @@ export default function DramaDetailPage() {
     await copyText(window.location.href);
     setCopied(true);
   }
-  const metaLine = [kind, data.meta.episodes != null ? `${data.meta.episodes} 集` : null, data.meta.first_visible ? `${data.meta.first_visible} 上线` : null].filter(Boolean).join("　/　");
+  const metaLine = douyin
+    ? [data.meta.tags.slice(0, 3).join(" / ") || null, data.meta.episodes != null ? `${data.meta.episodes} 集` : null, data.account ? `账号 ${data.account}` : null].filter(Boolean).join("　/　")
+    : [kind, data.meta.episodes != null ? `${data.meta.episodes} 集` : null, data.meta.first_visible ? `${data.meta.first_visible} 上线` : null].filter(Boolean).join("　/　");
   return (
     <div className="dc-detail pb-10">
       <PhoneBar
-        back={{ to: "/boards/library", label: "短剧库" }}
+        back={{ to: douyin ? "/boards/library/douyin" : "/boards/library", label: douyin ? "抖音剧库" : "短剧库" }}
         title={data.title}
         actions={<SharePosterActions src={`/og/boards/dramas/${encodeURIComponent(data.id)}.png`} title={data.title} fileName={`短剧雷达-${data.title}.png`} extraBar={<BarButton label={copied ? "已复制" : "复制链接"} onClick={copyLink}><IconCopy size={20} /></BarButton>} />}
       />
@@ -164,7 +199,7 @@ export default function DramaDetailPage() {
         <span>
           <IntentLink to="/boards">短剧榜单</IntentLink>
           <span> / </span>
-          <IntentLink to="/boards/library">短剧库</IntentLink>
+          <IntentLink to={douyin ? "/boards/library/douyin" : "/boards/library"}>{douyin ? "抖音剧库" : "短剧库"}</IntentLink>
           <span> / </span>
           <span>剧集详情</span>
         </span>
@@ -189,11 +224,11 @@ export default function DramaDetailPage() {
           <div className="dc-detail-actions">
             {watch ? (
               <a className="dc-watch" href={watch} target="_blank" rel="noopener noreferrer" data-watch-cta="">
-                <img src="/boards-app/assets/hongguo-app-logo.png" width={20} height={20} alt="红果短剧" />
-                去红果观看
+                <img src={douyin ? "/douyin-logo.svg" : "/boards-app/assets/hongguo-app-logo.png"} width={20} height={20} alt={douyin ? "抖音" : "红果短剧"} />
+                {douyin ? "去抖音观看" : "去红果观看"}
               </a>
             ) : (
-              <p>暂无已收录的红果观看链接</p>
+              <p>{douyin ? "暂无已收录的抖音观看链接" : "暂无已收录的红果观看链接"}</p>
             )}
             <span className="hidden lg:inline-flex items-center"><SharePosterButton src={`/og/boards/dramas/${encodeURIComponent(data.id)}.png`} title={data.title} fileName={`短剧雷达-${data.title}.png`} /></span>
             {credits.length > 0 ? <a className="dc-cast-jump" href="#cast">演员表（{credits.length}）</a> : null}
@@ -219,7 +254,22 @@ export default function DramaDetailPage() {
           <table className="dj-rank-record">
             <thead><tr><th>榜单</th><th>本期</th><th>最好</th><th>在榜</th></tr></thead>
             <tbody>
-              {boardKeys.map((key) => {
+              {douyin ? (
+                <>
+                  <tr>
+                    <td><IntentLink to="/boards/lists/douyin">抖音最热榜</IntentLink></td>
+                    <td><b>{data.hot_rank != null ? `#${data.hot_rank}` : "—"}</b></td>
+                    <td>—</td>
+                    <td>—</td>
+                  </tr>
+                  <tr>
+                    <td><IntentLink to="/boards/lists/douyin?list=new">抖音最新榜</IntentLink></td>
+                    <td><b>{data.new_rank != null ? `#${data.new_rank}` : "—"}</b></td>
+                    <td>—</td>
+                    <td>—</td>
+                  </tr>
+                </>
+              ) : boardKeys.map((key) => {
                 const days = data.points.filter((p) => Number.isFinite(p.ranks?.[key])).length;
                 const now = current[key];
                 const best = data.best_ranks[key];
@@ -272,7 +322,13 @@ export default function DramaDetailPage() {
       <div className="mt-4 hidden lg:block">
         <button type="button" onClick={copyLink} className="text-ui-label text-ink-3 hover:text-ink">{copied ? "链接已复制" : "复制本页链接"}</button>
       </div>
-      <DataNote date={snapshotDate} />
+      {data.counterpart ? (
+        <section className="dj-panel mt-4">
+          <div className="dj-brandline"><h2>{douyin ? "红果剧库中的同名剧目" : "抖音剧库中的同名剧目"}</h2></div>
+          <p className="mt-2"><IntentLink to={`/boards/dramas/${encodeURIComponent(data.counterpart.id)}`} className="font-semibold text-accent hover:underline">{data.counterpart.title}</IntentLink></p>
+        </section>
+      ) : null}
+      <DataNote date={snapshotDate} douyin={douyin} />
     </div>
   );
 }

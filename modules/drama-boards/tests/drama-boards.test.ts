@@ -32,6 +32,7 @@ import {
 } from "../backend/client.ts";
 import { formatDelta, formatHeat, ATTRIBUTION, EDITION_ATTRIBUTION } from "../backend/format.ts";
 import { editionPublicDir, editionStatus } from "../backend/edition.ts";
+import { buildDouyinSnapshot, clearDouyinCache, matchDramaTitle, normalizeDramaTitle, officialDouyinShareUrl, setDouyinGetter } from "../backend/douyin.ts";
 
 const fixtures = fileURLToPath(new URL("../fixtures/", import.meta.url));
 const read = (name: string) => readFileSync(path.join(fixtures, name), "utf8");
@@ -55,13 +56,18 @@ const okMap = {
   "tags.json": { status: 200, file: "tags.json" },
 };
 
+const quietDouyin = async () => ({ status: 200, body: JSON.stringify({ status_code: 0, series_infos: [], series_topic_cards: [] }) });
+
 before(() => {
   setDramaBoardsSourceUrl("https://boards.test");
+  setDouyinGetter(quietDouyin);
 });
 
 afterEach(() => {
   setDramaBoardsGetter(null);
   clearDramaBoardsCache();
+  setDouyinGetter(quietDouyin);
+  clearDouyinCache();
 });
 
 test("nav items list the uploaded workspace pages in a stable order", () => {
@@ -70,27 +76,31 @@ test("nav items list the uploaded workspace pages in a stable order", () => {
   assert.equal(BOARDS_TAB.to, "/boards");
   assert.deepEqual(BOARDS_NAV_ITEMS.map((i) => i.to), [
     "/boards",
-    "/boards/journal",
+    "/boards/lists/hot",
+    "/boards/lists/real",
+    "/boards/lists/ai",
+    "/boards/lists/comic",
+    "/boards/lists/douyin",
     "/boards/lists",
     "/boards/actors",
     "/boards/movers",
     "/boards/potential",
     "/boards/tags",
     "/boards/structure",
-    "/boards/library",
-    "/boards/downloads",
   ]);
   assert.deepEqual(BOARDS_NAV_ITEMS.map((i) => i.label), [
     "榜单总览",
-    "红果榜单日报",
+    "热播榜",
+    "真人剧热播榜",
+    "AI剧热播榜",
+    "漫剧热播榜",
+    "抖音最热榜",
     "红果榜单",
     "演员榜",
     "飙升榜",
     "潜力新剧",
     "题材分布",
     "榜单结构",
-    "短剧库",
-    "数据下载",
   ]);
   assert.equal(BOARDS_NAV_ITEMS[0]!.end, true);
 });
@@ -111,7 +121,9 @@ test("the site lists this module in all three module registries and keeps offici
     "boards/tags",
     "boards/structure",
     "boards/library",
+    "boards/library/douyin",
     "boards/journal",
+    "boards/journal/archive",
     "boards/journal/:slug",
     "boards/downloads",
     "boards/dramas/:id",
@@ -437,6 +449,45 @@ test("journal fact-check rejects invented titles, internal keys, and does not tr
   assert.ok(factCheck(packet, badKey).some((e) => e.includes("internal field")));
   const badDate = { ...good, body: good.body + " 这事发生在 2026-12-01。" };
   assert.ok(factCheck(packet, badDate).some((e) => e.includes("date not in packet")));
+});
+
+test("douyin guest snapshot keeps 7 hot and 4 new rows and does not invent missing heat", () => {
+  const series = (id: string, name: string, hot?: number) => ({
+    series_id: id,
+    series_name: name,
+    stats: { play_vv: 1200, collect_vv: 12, total_episode: 8 },
+    share_info: { share_url: `https://www.iesdouyin.com/share/playlet/detail/${id}/?schema_type=43&object_id=${id}&from_ssr=1` },
+    ...(hot != null ? { hot_value: hot } : {}),
+    cover_url: { url_list: ["https://p3-sign.douyinpic.com/obj/example.jpg"] },
+  });
+  const hot = { status_code: 0, series_infos: Array.from({ length: 9 }, (_, i) => series(`74478400669378171${String(i).padStart(2, "0")}`, `热门${i}`, 1000 - i)) };
+  const newest = { status_code: 0, series_infos: Array.from({ length: 6 }, (_, i) => series(`74663676835927183${String(i).padStart(2, "0")}`, i === 0 ? "《昭世录》" : `最新${i}`, 40 - i)) };
+  const suggestion = { status_code: 0, has_more: 1, series_infos: [series("7375018603420878859", "短剧 · 金猪玉叶"), series("7355027637057620009", "短剧 · 你是我的蓄谋已久")] };
+  const topic = { status_code: 0, has_more: 0, series_topic_cards: [{ topic_name: "六月好剧安利", series_infos: [series("7375018603420878859", "短剧 · 金猪玉叶"), series("7367693379716515850", "短剧 · 重启灿烂人生")] }] };
+  const snap = buildDouyinSnapshot({
+    hotBody: JSON.stringify(hot),
+    newBody: JSON.stringify(newest),
+    suggestionBody: JSON.stringify(suggestion),
+    topicBody: JSON.stringify(topic),
+  });
+  assert.ok(snap);
+  assert.equal(snap.hot.length, 7);
+  assert.equal(snap.newest.length, 4);
+  assert.equal(snap.newest[0]?.title, "《昭世录》");
+  assert.equal(snap.hot[0]?.hot_rank, 1);
+  assert.equal(snap.hot[0]?.share_url?.includes("iesdouyin.com"), true);
+  const suggested = snap.library.find((item) => item.id === "7375018603420878859");
+  assert.equal(suggested?.hot_value, null);
+  assert.equal(suggested?.topics.includes("六月好剧安利"), true);
+  assert.equal(normalizeDramaTitle("短剧 · 金猪玉叶"), "金猪玉叶");
+  assert.equal(normalizeDramaTitle("《昭世录》"), "昭世录");
+  assert.equal(matchDramaTitle("短剧 · 金猪玉叶", [{ id: "hg", title: "金猪玉叶" }])?.id, "hg");
+  assert.equal(matchDramaTitle("短剧 · 你是我的蓄谋已久", [
+    { id: "a", title: "别逃！校花对你蓄谋已久" },
+    { id: "b", title: "别逃！校花对你蓄谋已久第2季" },
+  ]), null);
+  assert.equal(officialDouyinShareUrl("7447840066937817128", "https://example.com/share/7447840066937817128"), null);
+  assert.equal(snap.library.some((item) => item.cover?.includes("douyinpic.com")), true);
 });
 
 test("structure page source presents Chinese metrics and cards, not a raw lifecycle dump", () => {

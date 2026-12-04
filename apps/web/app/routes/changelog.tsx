@@ -34,6 +34,7 @@ export function meta() {
 }
 
 const KIND_DOT: Record<Release["kind"], string> = {
+  功能: "bg-accent",
   更新: "bg-accent",
   优化: "bg-ok",
   公告: "bg-amber",

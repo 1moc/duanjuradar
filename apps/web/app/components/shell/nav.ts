@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { NAV } from "@aihot/site";
 import { webModules } from "../../site-modules";
 import {
-  IconBolt, IconBookmark, IconDoc, IconFlame, IconGrid, IconHistory, IconUser,
+  IconBolt, IconBookmark, IconDoc, IconDownload, IconFlame, IconGrid, IconHistory, IconUser,
 } from "../icons";
 
 export interface NavItem {
@@ -21,10 +21,12 @@ export interface NavItem {
 
 const PRIMARY: NavItem[] = [
   { to: "/", label: "资讯", icon: IconBolt, covers: ["/all", "/items", "/story", "/hot", "/topics"] },
-  { to: "/daily", label: "日报", icon: IconDoc, covers: ["/weekly", "/monthly", "/boards/journal"] },
-  { to: "/boards/lists/hot", label: "榜单", icon: IconFlame, covers: ["/boards"] },
+  { to: "/boards/journal", label: "日报", icon: IconDoc, covers: ["/daily", "/weekly", "/monthly"] },
+  { to: "/boards", label: "榜单", icon: IconFlame, covers: ["/boards/lists", "/boards/actors", "/boards/movers", "/boards/potential", "/boards/tags", "/boards/structure"] },
   { to: "/boards/library", label: "剧库", icon: IconGrid, covers: ["/boards/dramas"] },
 ];
+
+const DOWNLOADS: NavItem = { to: "/boards/downloads", label: "数据下载", icon: IconDownload };
 
 const SECONDARY: NavItem[] = [
   { to: "/starred", label: "我的收藏", icon: IconBookmark },
@@ -54,8 +56,10 @@ export function navUp(entry: keyof typeof UP): { to: string; name: string; back:
 
 /** Board-specific tools live inside the board section instead of repeating in the global navigation. */
 export function sidebar(): Array<{ key: string; title: string; items: NavItem[] }> {
+  const libraryAt = PRIMARY.findIndex((item) => item.to === "/boards/library");
+  const reading = libraryAt < 0 ? [...PRIMARY, DOWNLOADS] : [...PRIMARY.slice(0, libraryAt + 1), DOWNLOADS, ...PRIMARY.slice(libraryAt + 1)];
   const sections = [
-    { key: "workspace", title: "阅读与查数", items: PRIMARY },
+    { key: "workspace", title: "阅读与查数", items: reading },
     { key: "more", title: "我的与站点", items: SECONDARY },
   ];
   for (const m of webModules()) {
@@ -124,9 +128,13 @@ export function tabs(): Tab[] { return WORKSPACE_TABS; }
 
 /** The narrow desktop rail retains the account entry and marks it for updates. */
 export function rail(): Tab[] {
-  return [...WORKSPACE_TABS, { key: "me", to: "/more", label: "我的", icon: IconUser, changelog: true }];
+  const download: Tab = { key: "downloads", to: "/boards/downloads", label: "数据下载", icon: IconDownload };
+  return [...WORKSPACE_TABS, download, { key: "me", to: "/more", label: "我的", icon: IconUser, changelog: true }];
 }
 
 export function railIsActive(tab: Tab, pathname: string, screenTab: TabKey | undefined): boolean {
+  const onDownloads = pathname === "/boards/downloads" || pathname.startsWith("/boards/downloads/");
+  if (onDownloads) return tab.key === "downloads";
+  if (tab.key === "downloads") return false;
   return tab.key === workspaceTab(pathname, screenTab);
 }

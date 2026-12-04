@@ -4,15 +4,17 @@ export const BOARDS_TAB_LABEL = "榜单";
 
 export const BOARDS_NAV_ITEMS = [
   { to: "/boards", label: "榜单总览", end: true as const, file: "index.html" },
-  { to: "/boards/journal", label: "红果榜单日报", file: "journal.html" },
-  { to: "/boards/lists", label: "红果榜单", file: "boards.html" },
+  { to: "/boards/lists/hot", label: "热播榜", end: true as const, file: "boards.html" },
+  { to: "/boards/lists/real", label: "真人剧热播榜", end: true as const, file: "boards.html" },
+  { to: "/boards/lists/ai", label: "AI剧热播榜", end: true as const, file: "boards.html" },
+  { to: "/boards/lists/comic", label: "漫剧热播榜", end: true as const, file: "boards.html" },
+  { to: "/boards/lists/douyin", label: "抖音最热榜", end: true as const, file: "boards.html" },
+  { to: "/boards/lists", label: "红果榜单", end: true as const, file: "boards.html" },
   { to: "/boards/actors", label: "演员榜", file: "actors.html" },
   { to: "/boards/movers", label: "飙升榜", file: "movers.html" },
   { to: "/boards/potential", label: "潜力新剧", file: "potential.html" },
   { to: "/boards/tags", label: "题材分布", file: "tags.html" },
   { to: "/boards/structure", label: "榜单结构", file: "structure.html" },
-  { to: "/boards/library", label: "短剧库", file: "library.html" },
-  { to: "/boards/downloads", label: "数据下载", file: "downloads.html" },
 ] as const;
 
 export const BOARDS_TAB = {

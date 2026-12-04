@@ -18,6 +18,7 @@ import { BackToTop, NavigationProgress } from "./components/shell/Chrome";
 import { buttonClass } from "./components/ui/Controls";
 import { rememberPage, APPEARANCE_BOOT_SCRIPT, useAppearanceSync } from "./lib/local-state";
 import { apiGet } from "./lib/api.server";
+import { beijingDate } from "@aihot/contracts/time";
 import { useHydratedFlag } from "./lib/hydration";
 import { titled } from "./lib/seo";
 import { webModules } from "./site-modules";
@@ -37,14 +38,22 @@ export const links: Route.LinksFunction = () => [
 /** The release rendering this document: once a newer one is deployed, a render error reloads the page (entry.client). */
 export async function loader({ request }: Route.LoaderArgs) {
   const release = process.env.AIHOT_RELEASE ?? null;
+  const today = beijingDate(Date.now());
+  let visitors: number | null = null;
+  try {
+    const visit = await apiGet<{ visitors: number | null }>("/api/site/visitors", { signal: request.signal });
+    visitors = typeof visit.visitors === "number" ? visit.visitors : null;
+  } catch {
+    visitors = null;
+  }
   try {
     const meta = await apiGet<SiteMeta>("/api/site/meta", {
       headers: Object.assign({}, ...webModules().map((m) => m.root?.documentHeaders?.(request) ?? {})),
       signal: request.signal,
     });
-    return { ...meta, release };
+    return { ...meta, release, visitors, today };
   } catch {
-    return { changelogVersion: null, release, siteVerification: SITE.siteVerification, adsense: null };
+    return { changelogVersion: null, release, siteVerification: SITE.siteVerification, adsense: null, visitors, today };
   }
 }
 
@@ -99,7 +108,7 @@ function DesktopWorkbar({ changelogVersion }: { changelogVersion: string | null 
   const [scope, setScope] = useState<"news" | "drama">(initial);
   const q = new URLSearchParams(search).get("q") ?? "";
   const tab = workspaceTab(pathname, undefined);
-  const title = tab === "daily" ? "日报" : tab === "/boards" ? "榜单" : tab === "library" ? "剧库" : tab === "featured" ? "资讯" : "站点";
+  const title = pathname.startsWith("/daily") ? "资讯日报" : tab === "daily" ? "日报" : tab === "/boards" ? "榜单" : tab === "library" ? "剧库" : pathname.startsWith("/boards/downloads") ? "数据下载" : tab === "featured" ? "资讯" : "站点";
   const dot = useChangelogDot(changelogVersion);
   return (
     <div className="mb-5 hidden items-center justify-between gap-3 border-b border-line pb-3 lg:flex">
@@ -125,7 +134,7 @@ function DesktopWorkbar({ changelogVersion }: { changelogVersion: string | null 
 }
 
 /** Sidebar, main column and phone tab bar around a page (or an error). */
-function SiteShell({ changelogVersion, children }: { changelogVersion: string | null; children: ReactNode }) {
+function SiteShell({ changelogVersion, visitors, today, children }: { changelogVersion: string | null; visitors: number | null; today: string; children: ReactNode }) {
   const navigation = useNavigation();
   const { pathname, search } = useLocation();
   // The phone search and pull-to-refresh are client-side, mounted once the page is interactive.
@@ -139,7 +148,7 @@ function SiteShell({ changelogVersion, children }: { changelogVersion: string | 
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[70] focus:rounded-control focus:bg-surface focus:px-3 focus:py-2">
         跳到正文
       </a>
-      <Sidebar changelogVersion={changelogVersion} />
+      <Sidebar changelogVersion={changelogVersion} visitors={visitors} today={today} />
       {/* Phone shell (≤ 699px): each page's top bar (PhoneBar), one centred column, the tab bar below.
           Desktop: the page fills the main area up to the list width (--page-max-wide), centred beyond it. */}
       <main id="main" className="min-w-0 flex-1 pb-[calc(72px+env(safe-area-inset-bottom))] lg:px-5 lg:pb-[72px] lg:pt-6 wide:px-7">
@@ -175,7 +184,7 @@ export default function App() {
   if (pathname === "/admin" || pathname.startsWith("/admin/")) return <Outlet />;
   return (
     <>
-      <SiteShell changelogVersion={meta.changelogVersion}>
+      <SiteShell changelogVersion={meta.changelogVersion} visitors={meta.visitors} today={meta.today}>
         <Outlet />
       </SiteShell>
       <PageViewTracker />
@@ -219,7 +228,7 @@ export function ErrorBoundary() {
   // The modules' parts after the page stay: a gray page's 404 is where someone on the preview list signs in.
   return (
     <>
-      <SiteShell changelogVersion={site?.changelogVersion ?? null}>{body}</SiteShell>
+      <SiteShell changelogVersion={site?.changelogVersion ?? null} visitors={site?.visitors ?? null} today={site?.today ?? ""}>{body}</SiteShell>
       {webModules().map((m) => m.root?.Bottom && <m.root.Bottom key={m.name} />)}
     </>
   );

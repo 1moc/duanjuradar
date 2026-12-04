@@ -4,7 +4,11 @@
 // billboard_type distinguishes the lists. A bare `type` query is ignored by the guest API and would
 // return the hot list for both calls, so the server sends billboard_type and still caps the result
 // at 7 hottest and 4 newest.
+import { existsSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
+import { REPO_ROOT } from "@aihot/backend/config";
 import { guardedFetch, requireOk } from "@aihot/backend/lib/http-fetch";
+import { EDITION_PUBLIC_DIR } from "../edition-status.ts";
 
 const ORIGIN = "https://api.amemv.com";
 export const DOUYIN_BILLBOARD_URL = `${ORIGIN}/aweme/v1/series/billboard/`;
@@ -36,6 +40,17 @@ export type DouyinSeries = {
   hot_rank: number | null;
   new_rank: number | null;
   topics: string[];
+  /** Saved observations from the scheduled guest fetch. Live responses leave this empty. */
+  history?: DouyinPoint[];
+};
+
+export type DouyinPoint = {
+  at: string;
+  hot_value?: number;
+  play_vv?: number;
+  collect_vv?: number;
+  hot_rank?: number;
+  new_rank?: number;
 };
 
 export type DouyinSnapshot = {
@@ -50,6 +65,7 @@ export type DouyinLoad =
 
 let injected: DouyinGetter | null = null;
 let cache: { at: number; result: DouyinLoad } | null = null;
+let fileCache: { mtime: number; result: DouyinLoad } | null = null;
 
 export function setDouyinGetter(getter: DouyinGetter | null): void {
   injected = getter;
@@ -58,6 +74,7 @@ export function setDouyinGetter(getter: DouyinGetter | null): void {
 
 export function clearDouyinCache(): void {
   cache = null;
+  fileCache = null;
 }
 
 const COVER_HOSTS = ["douyinpic.com", "douyinstatic.com", "byteimg.com", "ibyteimg.com", "bytecdn.cn", "pstatp.com", "bytegecko.com"];
@@ -268,7 +285,122 @@ async function defaultGet(url: string): Promise<{ status: number; body: string }
   return { status: res.status, body: res.text() };
 }
 
+export function douyinDataDir(): string {
+  return process.env.DOUYIN_DATA_DIR || path.join(REPO_ROOT, EDITION_PUBLIC_DIR, "data/douyin");
+}
+
+function numOrNull(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function pointOf(raw: unknown): DouyinPoint | null {
+  const row = asRecord(raw);
+  const at = row ? asStr(row.at) : null;
+  if (!row || !at) return null;
+  const point: DouyinPoint = { at };
+  const hot = numOrNull(row.hot_value);
+  const play = numOrNull(row.play_vv);
+  const collect = numOrNull(row.collect_vv);
+  const hotRank = numOrNull(row.hot_rank);
+  const newRank = numOrNull(row.new_rank);
+  if (hot != null) point.hot_value = hot;
+  if (play != null) point.play_vv = play;
+  if (collect != null) point.collect_vv = collect;
+  if (hotRank != null) point.hot_rank = hotRank;
+  if (newRank != null) point.new_rank = newRank;
+  return point;
+}
+
+/** Read the catalog written by scripts/douyin_update.py. Missing directory means the job has not run. */
+export function readDouyinStore(dir: string): DouyinLoad | null {
+  const catalogPath = path.join(dir, "catalog.json");
+  if (!existsSync(catalogPath)) return null;
+  const fetchedAt = new Date().toISOString();
+  let catalog: Record<string, unknown>;
+  try {
+    catalog = JSON.parse(readFileSync(catalogPath, "utf8")) as Record<string, unknown>;
+  } catch {
+    return { ok: false, reason: "invalid", message: "抖音剧库文件不是 JSON", fetchedAt, sourceUrl: DOUYIN_SOURCE_URL };
+  }
+  const seriesRaw = asRecord(catalog.series);
+  if (!seriesRaw) {
+    return { ok: false, reason: "invalid", message: "抖音剧库缺少剧目", fetchedAt, sourceUrl: DOUYIN_SOURCE_URL };
+  }
+  let historyRaw: Record<string, unknown> = {};
+  const historyPath = path.join(dir, "history.json");
+  if (existsSync(historyPath)) {
+    try {
+      const parsed = JSON.parse(readFileSync(historyPath, "utf8")) as Record<string, unknown>;
+      historyRaw = asRecord(parsed.series) ?? {};
+    } catch {
+      historyRaw = {};
+    }
+  }
+  const library: DouyinSeries[] = [];
+  for (const [id, value] of Object.entries(seriesRaw)) {
+    const row = asRecord(value);
+    const title = row ? asStr(row.title) : null;
+    if (!row || !seriesId(id) || !title) continue;
+    const history = Array.isArray(historyRaw[id]) ? historyRaw[id].map(pointOf).filter((point): point is DouyinPoint => point != null) : [];
+    library.push({
+      id,
+      title,
+      cover: isDouyinCoverUrl(asStr(row.cover)) ? asStr(row.cover) : null,
+      synopsis: asStr(row.synopsis),
+      account: asStr(row.account),
+      episodes: numOrNull(row.episodes),
+      tags: Array.isArray(row.tags) ? row.tags.filter((tag): tag is string => typeof tag === "string").slice(0, 8) : [],
+      play_vv: numOrNull(row.play_vv),
+      collect_vv: numOrNull(row.collect_vv),
+      hot_value: numOrNull(row.hot_value),
+      share_url: officialDouyinShareUrl(id, asStr(row.share_url)),
+      hot_rank: numOrNull(row.hot_rank),
+      new_rank: numOrNull(row.new_rank),
+      topics: Array.isArray(row.topics) ? row.topics.filter((tag): tag is string => typeof tag === "string") : [],
+      history,
+    });
+  }
+  const hot = library.filter((item) => item.hot_rank != null).sort((a, b) => (a.hot_rank ?? 0) - (b.hot_rank ?? 0)).slice(0, 7);
+  const newest = library.filter((item) => item.new_rank != null).sort((a, b) => (a.new_rank ?? 0) - (b.new_rank ?? 0)).slice(0, 4);
+  const updated = asStr(catalog.updated_at) ?? fetchedAt;
+  return {
+    ok: true,
+    fetchedAt: updated,
+    sourceUrl: asStr(catalog.source) ?? DOUYIN_SOURCE_URL,
+    data: { hot, newest, library },
+  };
+}
+
+export function douyinTrendPoints(series: DouyinSeries): Array<{ date: string; heat?: number; fav?: number; ranks?: Record<string, number> }> {
+  const points = [];
+  for (const point of series.history ?? []) {
+    const ranks: Record<string, number> = {};
+    if (point.hot_rank != null) ranks.hot = point.hot_rank;
+    if (point.new_rank != null) ranks.newest = point.new_rank;
+    const row: { date: string; heat?: number; fav?: number; ranks?: Record<string, number> } = { date: point.at };
+    if (point.hot_value != null) row.heat = point.hot_value;
+    if (point.collect_vv != null) row.fav = point.collect_vv;
+    if (Object.keys(ranks).length) row.ranks = ranks;
+    if (row.heat == null && row.fav == null && !row.ranks) continue;
+    points.push(row);
+  }
+  return points;
+}
+
 export async function loadDouyinSnapshot(): Promise<DouyinLoad> {
+  if (!injected) {
+    const dir = douyinDataDir();
+    const catalogPath = path.join(dir, "catalog.json");
+    if (existsSync(catalogPath)) {
+      const mtime = statSync(catalogPath).mtimeMs;
+      if (fileCache && fileCache.mtime === mtime) return fileCache.result;
+      const stored = readDouyinStore(dir);
+      if (stored) {
+        fileCache = { mtime, result: stored };
+        return stored;
+      }
+    }
+  }
   const now = Date.now();
   if (cache && now - cache.at < TTL_MS) return cache.result;
   const fetchedAt = new Date().toISOString();

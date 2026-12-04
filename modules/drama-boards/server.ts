@@ -9,7 +9,7 @@ import { loadHighlights } from "./backend/highlights.ts";
 import {
   aboutPayload, dramaHasSubstance, listJournal, loadActor, loadCatalog, loadDrama, loadExports, loadJournal, loadLifecycle, localPoster, rankActors,
 } from "./backend/snapshot.ts";
-import { douyinById, loadDouyinSnapshot, matchDramaTitle, type DouyinSeries } from "./backend/douyin.ts";
+import { douyinById, douyinTrendPoints, loadDouyinSnapshot, matchDramaTitle, type DouyinSeries } from "./backend/douyin.ts";
 import { beijingDate } from "@aihot/contracts/time";
 
 
@@ -361,7 +361,7 @@ function douyinDramaPayload(series: DouyinSeries) {
     ranks: {},
     metrics: { heat: series.hot_value, fav: series.collect_vv, like: null, rating: null },
     latest: {},
-    points: [],
+    points: douyinTrendPoints(series),
     credits: [],
     related: [],
   };

@@ -246,7 +246,7 @@ export default function DramaDetailPage() {
       </dl>
       <div className="dc-detail-body">
         <section className="dj-panel">
-          <TrendChart points={data.points} />
+          <TrendChart points={data.points} rankLabels={douyin ? { hot: "抖音最热榜", newest: "抖音最新榜" } : undefined} />
         </section>
         <div className="dc-detail-side">
         <section className="dj-panel">
@@ -333,11 +333,17 @@ export default function DramaDetailPage() {
   );
 }
 
-function TrendChart({ points }: { points: Point[] }) {
+function trendTick(date: string): string {
+  if (date.length <= 10) return date.slice(5);
+  return date.slice(5, 16).replace("T", " ");
+}
+
+function TrendChart({ points, rankLabels }: { points: Point[]; rankLabels?: Record<string, string> }) {
+  const labels = rankLabels ?? RANK_LABEL;
   const [field, setField] = useState<"heat" | "fav" | "rank">("heat");
   const [selectedBoard, setBoard] = useState("hot");
   const observed = points.filter((p) => p.date && Number.isFinite(Date.parse(p.date))).sort((a, b) => Date.parse(a.date!) - Date.parse(b.date!));
-  const boardOptions = Object.entries(RANK_LABEL).filter(([k]) => observed.some((p) => Number.isFinite(p.ranks?.[k])));
+  const boardOptions = Object.entries(labels).filter(([k]) => observed.some((p) => Number.isFinite(p.ranks?.[k])));
   const board = boardOptions.some(([key]) => key === selectedBoard) ? selectedBoard : (boardOptions[0]?.[0] ?? "hot");
   const records = observed.filter((p) => Number.isFinite(field === "rank" ? p.ranks?.[board] : p[field]));
   const single = records.length === 1 ? records[0] : null;
@@ -369,11 +375,11 @@ function TrendChart({ points }: { points: Point[] }) {
         <>
           <p className="dc-trend-note">已收录 1 期，暂无法比较趋势。</p>
           <div className="dc-trend-single">
-            <strong>{value}</strong><i aria-hidden="true" /><time dateTime={single.date}>{single.date}</time>
+            <strong>{value}</strong><i aria-hidden="true" /><time dateTime={single.date}>{trendTick(single.date!)}</time>
           </div>
         </>
       ) : records.length ? (
-        <ChartCanvas points={field === "rank" ? observed : records} field={field} board={board} />
+        <ChartCanvas points={field === "rank" ? observed : records} field={field} board={board} boardLabel={labels[board] ?? board} />
       ) : (
         <p className="dc-trend-note">暂无可比较的{field === "heat" ? "热度" : field === "fav" ? "收藏" : "名次"}记录。</p>
       )}
@@ -381,18 +387,18 @@ function TrendChart({ points }: { points: Point[] }) {
   );
 }
 
-function ChartCanvas({ points, field, board }: { points: Point[]; field: "heat" | "fav" | "rank"; board: string }) {
+function ChartCanvas({ points, field, board, boardLabel }: { points: Point[]; field: "heat" | "fav" | "rank"; board: string; boardLabel: string }) {
   const [note, setNote] = useState("暂无记录");
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const node = ref.current;
     if (!node) return;
-    const redraw = () => drawTrend(node, points, field, board, setNote);
+    const redraw = () => drawTrend(node, points, field, board, boardLabel, setNote);
     redraw();
     const ro = new ResizeObserver(redraw);
     ro.observe(node);
     return () => ro.disconnect();
-  }, [points, field, board]);
+  }, [points, field, board, boardLabel]);
   return (
     <>
       <canvas role="img" aria-label={`${field === "heat" ? "热度" : field === "fav" ? "收藏" : "名次"}历史趋势`} className="dj-chart" ref={ref} />
@@ -401,7 +407,7 @@ function ChartCanvas({ points, field, board }: { points: Point[]; field: "heat" 
   );
 }
 
-function drawTrend(canvas: HTMLCanvasElement, points: Point[], field: "heat" | "fav" | "rank", board: string, setNote: (s: string) => void) {
+function drawTrend(canvas: HTMLCanvasElement, points: Point[], field: "heat" | "fav" | "rank", board: string, boardLabel: string, setNote: (s: string) => void) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   const w = canvas.clientWidth || 640, h = canvas.clientHeight || 240, ratio = window.devicePixelRatio || 1;
@@ -415,7 +421,7 @@ function drawTrend(canvas: HTMLCanvasElement, points: Point[], field: "heat" | "
   if (field === "rank") {
     const records = points.filter((p) => Number.isFinite(p.ranks?.[board]) && p.date);
     if (!records.length) { setNote("暂无历史名次"); return; }
-    setNote(`${RANK_LABEL[board] ?? board} · ${records.length} 期有名次 · 第 1 名在上，未上榜日期留空`);
+    setNote(`${boardLabel} · ${records.length} 期有名次 · 第 1 名在上，未上榜日期留空`);
     const first = Date.parse(points[0]?.date ?? records[0]!.date!);
     const last = Date.parse(points.at(-1)?.date ?? records.at(-1)!.date!);
     const left = 40, right = w - 22, top = 15, bottom = h - 25;
@@ -439,7 +445,7 @@ function drawTrend(canvas: HTMLCanvasElement, points: Point[], field: "heat" | "
       previous = p;
     }
     ctx.textAlign = "center"; ctx.fillStyle = ink;
-    for (const p of [points[0], points.at(-1)]) if (p?.date) ctx.fillText(p.date.slice(5), x(p), h - 3);
+    for (const p of [points[0], points.at(-1)]) if (p?.date) ctx.fillText(trendTick(p.date), x(p), h - 3);
     return;
   }
   const pts = points.filter((p) => Number.isFinite(p[field]) && p.date);
@@ -468,6 +474,6 @@ function drawTrend(canvas: HTMLCanvasElement, points: Point[], field: "heat" | "
   ctx.strokeStyle = "#547536"; ctx.lineWidth = 2.5; ctx.stroke();
   for (const [x, y] of xy) { ctx.beginPath(); ctx.arc(x, y, 2.8, 0, Math.PI * 2); ctx.fillStyle = "#506e37"; ctx.fill(); }
   ctx.textAlign = "center"; ctx.fillStyle = ink;
-  for (const i of new Set([0, Math.floor((pts.length - 1) / 2), pts.length - 1])) ctx.fillText(pts[i]!.date!.slice(5), xy[i]![0], h - 4);
+  for (const i of new Set([0, Math.floor((pts.length - 1) / 2), pts.length - 1])) ctx.fillText(trendTick(pts[i]!.date!), xy[i]![0], h - 4);
 }
 

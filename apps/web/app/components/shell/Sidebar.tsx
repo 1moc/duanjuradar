@@ -5,6 +5,7 @@ import { useContainedScroll } from "../ui/Page";
 import { SITE } from "@aihot/site";
 import { RingMark, Wordmark } from "@aihot/site/brand/Logo.tsx";
 import { useChangelogSeen } from "../../lib/local-state";
+import { IconChevronDown } from "../icons";
 import { activeSidebarItem, rail, railIsActive, sidebar, type NavItem } from "./nav";
 import { accumulationDays, formatVisitorCount } from "../../lib/visitor-label";
 import { useScreen } from "./screens";
@@ -23,22 +24,56 @@ export function useChangelogDot(latestVersion: string | null): boolean {
   return !seen || seen < latestVersion;
 }
 
-function SideLink({ item, dot, active }: { item: NavItem; dot: boolean; active: boolean }) {
+function SideLink({ item, dot, active, nested = false }: { item: NavItem; dot: boolean; active: boolean; nested?: boolean }) {
   const Icon = item.icon;
   return (
     <IntentLink
       to={item.to}
       aria-current={active ? "page" : undefined}
-      className={`flex h-10 items-center gap-2.5 rounded-control px-2.5 text-ui-body-sm transition-colors duration-150 touch:h-11 ${
-        active ? "bg-accent/10 font-semibold text-ink dark:bg-accent-soft" : "font-medium text-ink-3 hover:bg-bg-sunk hover:text-ink"
-      }`}
+      className={`flex items-center gap-2.5 rounded-control text-ui-body-sm transition-colors duration-150 ${
+        nested ? "h-9 px-2.5 pl-8 touch:h-11" : "h-10 px-2.5 touch:h-11"
+      } ${active ? "bg-accent/10 font-semibold text-ink dark:bg-accent-soft" : "font-medium text-ink-3 hover:bg-bg-sunk hover:text-ink"}`}
     >
-      <span className={`flex w-[22px] shrink-0 justify-center ${active ? "text-accent" : ""}`}>
-        <Icon size={17} />
-      </span>
+      {nested ? null : (
+        <span className={`flex w-[22px] shrink-0 justify-center ${active ? "text-accent" : ""}`}>
+          <Icon size={17} />
+        </span>
+      )}
       <span className="min-w-0 truncate">{item.label}</span>
       {dot && item.changelog && <span className="ml-auto size-1.5 shrink-0 rounded-full bg-hot" aria-label="有新的更新" />}
     </IntentLink>
+  );
+}
+
+function SideGroup({ item, pathname }: { item: NavItem; pathname: string }) {
+  const children = item.children ?? [];
+  const lit = activeSidebarItem(children, pathname);
+  const [open, setOpen] = useState(true);
+  const Icon = item.icon;
+  const label = item.sidebarLabel ?? item.label;
+  return (
+    <div>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={`nav-group${item.to.replace(/\//g, "-")}`}
+        onClick={() => setOpen((value) => !value)}
+        className="flex h-10 w-full items-center gap-2.5 rounded-control px-2.5 text-left text-ui-body-sm font-medium text-ink-3 transition-colors duration-150 hover:bg-bg-sunk hover:text-ink touch:h-11"
+      >
+        <span className="flex w-[22px] shrink-0 justify-center">
+          <Icon size={17} />
+        </span>
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        <IconChevronDown size={14} className={`shrink-0 text-ink-4 transition-transform duration-200 ${open ? "" : "-rotate-90"}`} />
+      </button>
+      {open ? (
+        <div id={`nav-group${item.to.replace(/\//g, "-")}`} className="mt-0.5 flex flex-col gap-0.5">
+          {children.map((child) => (
+            <SideLink key={child.to} item={child} dot={false} active={child.to === lit?.to} nested />
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -106,7 +141,9 @@ export function Sidebar({ changelogVersion, visitors, today }: { changelogVersio
               <div key={section.title}>
                 <div className="px-2.5 pb-1 pt-3.5 text-ui-caption-sm text-ink-4">{section.title}</div>
                 <div className="flex flex-col gap-1">
-                  {section.items.map((item) => (
+                  {section.items.map((item) => item.children?.length ? (
+                    <SideGroup key={item.to} item={item} pathname={pathname} />
+                  ) : (
                     <SideLink key={item.to} item={item} dot={dot} active={item.to === lit?.to} />
                   ))}
                 </div>

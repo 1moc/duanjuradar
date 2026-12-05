@@ -9,7 +9,6 @@ const ICONS: Record<string, typeof IconChart> = {
   "/boards/lists/real": IconFlame,
   "/boards/lists/ai": IconSparkles,
   "/boards/lists/comic": IconGrid,
-  "/boards/lists/douyin": IconFlame,
   "/boards/actors": IconGrid,
   "/boards/movers": IconSparkles,
   "/boards/potential": IconBolt,

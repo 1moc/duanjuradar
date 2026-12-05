@@ -10,6 +10,10 @@ import {
   aboutPayload, dramaHasSubstance, listJournal, loadActor, loadCatalog, loadDrama, loadExports, loadJournal, loadLifecycle, localPoster, rankActors,
 } from "./backend/snapshot.ts";
 import { douyinById, douyinTrendPoints, loadDouyinSnapshot, matchDramaTitle, type DouyinSeries } from "./backend/douyin.ts";
+import {
+  hemaDramaPayload, hemaLibraryPayload, hemaListPayload, loadHemaCatalog, loadXifanCatalog, parsePartnerId,
+  xifanDramaPayload, xifanLibraryPayload, xifanListPayload,
+} from "./backend/partners.ts";
 import { beijingDate } from "@aihot/contracts/time";
 
 
@@ -76,6 +80,7 @@ export default defineServerModule({
     app.get("/api/drama-boards/lists", async (req, reply) => {
       const board = String((req.query as { board?: string }).board || "hot");
       if (board === "douyin") return replyDouyinList(req, reply);
+      if (board === "hema" || board === "xifan") return replyPartnerList(reply, board, req.query as { col?: string; genre?: string; i?: string });
       if (!isBoardId(board)) return reply.code(400).send({ ok: false, reason: "not_found", message: "未知的榜单" });
       const result = await loadBoards();
       if (!result.ok) {
@@ -153,6 +158,9 @@ export default defineServerModule({
       const page = Math.max(1, Number((req.query as { page?: string }).page) || 1);
       const platform = String((req.query as { platform?: string }).platform || "");
       if (platform === "douyin") return replyDouyinLibrary(reply, q, page);
+      if (platform === "hema" || platform === "xifan") {
+        return replyPartnerLibrary(reply, platform, q, String((req.query as { cat?: string }).cat || ""), page);
+      }
       const size = 40;
       let items = loadCatalog();
       if (q) items = items.filter((d) => d.title.includes(q) || d.tags.some((t) => t.includes(q)) || d.id.includes(q));
@@ -165,7 +173,9 @@ export default defineServerModule({
     });
 
     app.get("/api/drama-boards/dramas/:id", async (req, reply) => {
-      const id = String((req.params as { id: string }).id || "").slice(0, 80);
+      const id = String((req.params as { id: string }).id || "").slice(0, 160);
+      const partner = parsePartnerId(id);
+      if (partner) return replyPartnerDrama(reply, partner);
       const result = loadDrama(id);
       if (result.ok) {
         const douyin = await loadDouyinSnapshot();
@@ -283,6 +293,10 @@ export default defineServerModule({
         { loc: "/boards/lists/comic", changefreq: "daily" as const, priority: 0.5 },
         { loc: "/boards/lists/douyin", changefreq: "daily" as const, priority: 0.5 },
         { loc: "/boards/library/douyin", changefreq: "daily" as const, priority: 0.4 },
+        { loc: "/boards/lists/hema", changefreq: "daily" as const, priority: 0.5 },
+        { loc: "/boards/lists/xifan", changefreq: "daily" as const, priority: 0.5 },
+        { loc: "/boards/library/hema", changefreq: "daily" as const, priority: 0.4 },
+        { loc: "/boards/library/xifan", changefreq: "daily" as const, priority: 0.4 },
         { loc: "/boards/journal/archive", changefreq: "daily" as const, priority: 0.4 },
         { loc: "/boards/actors", changefreq: "daily" as const, priority: 0.5 },
         { loc: "/boards/movers", changefreq: "daily" as const, priority: 0.5 },
@@ -307,8 +321,12 @@ export default defineServerModule({
     pages: [
       "/boards 短剧榜单总览（公开快照数据，不是实时排行）",
       "/boards/lists 红果四个官方榜",
-      "/boards/lists/douyin 抖音最热、最新、推荐和分类（同一页；最热 7 部、最新 4 部，推荐和分类按官方顺序、不编排名）",
+      "/boards/lists/douyin 抖音短剧榜：新剧榜、热剧榜、推荐榜、专题榜（热剧榜与新剧榜保留官方名次；推荐榜和专题榜按官方顺序、不编排名）",
+      "/boards/lists/hema 河马短剧榜：推荐榜、短剧精选、最新短剧，来源顺序，不编官方热度名次",
+      "/boards/lists/xifan 西饭短剧榜：按来源叶子题材分列，保留 source 与 duanjuId，不编官方名次",
       "/boards/library/douyin 抖音剧库（推荐首屏与专题去重，不是全平台剧库）",
+      "/boards/library/hema 河马剧库（已抓取剧目，按来源题材）",
+      "/boards/library/xifan 西饭剧库（已抓取剧目，按叶子题材，保留 source 与 duanjuId）",
       "/boards/actors 演员榜",
       "/boards/movers 飙升与下滑",
       "/boards/potential 潜力新剧",
@@ -323,7 +341,9 @@ export default defineServerModule({
   agent: {
     pages: [
       { ask: "红果短剧官方榜单最近一天的情况", where: "/boards" },
-      { ask: "抖音最热榜现在有哪些剧", where: "/boards/lists/douyin" },
+      { ask: "抖音热剧榜现在有哪些剧", where: "/boards/lists/douyin" },
+      { ask: "河马短剧推荐榜有哪些剧", where: "/boards/lists/hema" },
+      { ask: "西饭短剧都市题材有哪些剧", where: "/boards/lists/xifan" },
       { ask: "抖音推荐榜现在有哪些剧", where: "/boards/lists/douyin?list=suggest" },
       { ask: "抖音分类现在有哪些专题", where: "/boards/lists/douyin?list=topic" },
     ],
@@ -423,10 +443,10 @@ async function replyDouyinList(req: { query: unknown }, reply: { header: (k: str
     : list === "topic" ? (selected?.series ?? [])
     : snap.data.hot;
   const ranked = list === "hot" || list === "new";
-  const label = list === "new" ? "抖音最新榜"
-    : list === "suggest" ? "抖音推荐榜"
-    : list === "topic" ? (selected?.name || "抖音分类")
-    : "抖音最热榜";
+  const label = list === "new" ? "新剧榜"
+    : list === "suggest" ? "推荐榜"
+    : list === "topic" ? (selected?.name || "专题榜")
+    : "热剧榜";
   const date = beijingDate(new Date(snap.fetchedAt));
   return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({
     ok: true,
@@ -472,6 +492,61 @@ async function replyDouyinBoards(reply: { header: (k: string, v: string) => { se
     topics: snap.data.topics.map((card) => ({ name: card.name, series: card.series.map(douyinUnranked) })),
     attribution: ATTRIBUTION,
     source: DEFAULT_SOURCE,
+  });
+}
+
+function replyPartnerList(reply: { header: (k: string, v: string) => { send: (b: unknown) => unknown } }, board: "hema" | "xifan", query: { col?: string; genre?: string; i?: string }) {
+  if (board === "hema") {
+    const snap = loadHemaCatalog();
+    if (!snap.ok) return reply.header("cache-control", "public, max-age=30").send({ ...snap, attribution: ATTRIBUTION, source: DEFAULT_SOURCE });
+    return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({
+      ...hemaListPayload(snap.data, String(query.col || "")),
+      attribution: ATTRIBUTION,
+      source: DEFAULT_SOURCE,
+    });
+  }
+  const snap = loadXifanCatalog();
+  if (!snap.ok) return reply.header("cache-control", "public, max-age=30").send({ ...snap, attribution: ATTRIBUTION, source: DEFAULT_SOURCE });
+  const index = Number(query.i);
+  return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({
+    ...xifanListPayload(snap.data, String(query.genre || ""), Number.isInteger(index) ? index : null),
+    attribution: ATTRIBUTION,
+    source: DEFAULT_SOURCE,
+  });
+}
+
+function replyPartnerLibrary(reply: { header: (k: string, v: string) => { send: (b: unknown) => unknown } }, platform: "hema" | "xifan", q: string, category: string, page: number) {
+  if (platform === "hema") {
+    const snap = loadHemaCatalog();
+    if (!snap.ok) return reply.header("cache-control", "public, max-age=30").send({ ...snap, attribution: ATTRIBUTION, source: DEFAULT_SOURCE });
+    return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({ ...hemaLibraryPayload(snap.data, q, category, page), attribution: ATTRIBUTION, source: DEFAULT_SOURCE });
+  }
+  const snap = loadXifanCatalog();
+  if (!snap.ok) return reply.header("cache-control", "public, max-age=30").send({ ...snap, attribution: ATTRIBUTION, source: DEFAULT_SOURCE });
+  return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({ ...xifanLibraryPayload(snap.data, q, category, page), attribution: ATTRIBUTION, source: DEFAULT_SOURCE });
+}
+
+function replyPartnerDrama(reply: { header: (k: string, v: string) => { code: (n: number) => { send: (b: unknown) => unknown }; send: (b: unknown) => unknown }; code: (n: number) => { header: (k: string, v: string) => { send: (b: unknown) => unknown } } }, partner: { platform: "hema"; bookId: string } | { platform: "xifan"; source: string; duanjuId: string }) {
+  if (partner.platform === "hema") {
+    const snap = loadHemaCatalog();
+    const book = snap.ok ? snap.data.books[partner.bookId] : undefined;
+    if (!snap.ok || !book) {
+      const missing = snap.ok ? { ok: false as const, reason: "not_found" as const, message: "剧目不在河马快照里", fetchedAt: snap.fetchedAt, sourceUrl: snap.sourceUrl } : snap;
+      return reply.code(snap.ok ? 404 : 200).header("cache-control", "public, max-age=30").send({ ...missing, attribution: ATTRIBUTION, source: DEFAULT_SOURCE });
+    }
+    return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({
+      ok: true, fetchedAt: snap.fetchedAt, sourceUrl: snap.sourceUrl, ...hemaDramaPayload(snap.data, book), attribution: ATTRIBUTION, source: DEFAULT_SOURCE,
+    });
+  }
+  const snap = loadXifanCatalog();
+  const id = `xf.${partner.source}.${partner.duanjuId}`;
+  const show = snap.ok ? snap.data.shows[id] : undefined;
+  if (!snap.ok || !show) {
+    const missing = snap.ok ? { ok: false as const, reason: "not_found" as const, message: "剧目不在西饭快照里", fetchedAt: snap.fetchedAt, sourceUrl: snap.sourceUrl } : snap;
+    return reply.code(snap.ok ? 404 : 200).header("cache-control", "public, max-age=30").send({ ...missing, attribution: ATTRIBUTION, source: DEFAULT_SOURCE });
+  }
+  return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({
+    ok: true, fetchedAt: snap.fetchedAt, sourceUrl: snap.sourceUrl, ...xifanDramaPayload(snap.data, show), attribution: ATTRIBUTION, source: DEFAULT_SOURCE,
   });
 }
 

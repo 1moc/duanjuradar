@@ -8,13 +8,28 @@ export const BOARDS_NAV_ITEMS = [
   { to: "/boards/lists/real", label: "真人剧热播榜", end: true as const, file: "boards.html" },
   { to: "/boards/lists/ai", label: "AI剧热播榜", end: true as const, file: "boards.html" },
   { to: "/boards/lists/comic", label: "漫剧热播榜", end: true as const, file: "boards.html" },
-  { to: "/boards/lists/douyin", label: "抖音最热榜", end: true as const, file: "boards.html" },
   { to: "/boards/lists", label: "红果榜单", end: true as const, file: "boards.html" },
   { to: "/boards/actors", label: "演员榜", file: "actors.html" },
   { to: "/boards/movers", label: "飙升榜", file: "movers.html" },
   { to: "/boards/potential", label: "潜力新剧", file: "potential.html" },
   { to: "/boards/tags", label: "题材分布", file: "tags.html" },
   { to: "/boards/structure", label: "榜单结构", file: "structure.html" },
+] as const;
+
+/** Sidebar category under 短剧榜单. Hongguo keeps the original boards page. */
+export const PLATFORM_BOARDS = [
+  { id: "hongguo", to: "/boards", label: "红果短剧榜" },
+  { id: "douyin", to: "/boards/lists/douyin", label: "抖音短剧榜" },
+  { id: "hema", to: "/boards/lists/hema", label: "河马短剧榜" },
+  { id: "xifan", to: "/boards/lists/xifan", label: "西饭短剧榜" },
+] as const;
+
+/** Siblings of the existing 红果剧库 / 抖音剧库 switch. */
+export const LIBRARY_PLATFORMS = [
+  { id: "hongguo", to: "/boards/library", label: "红果剧库" },
+  { id: "douyin", to: "/boards/library/douyin", label: "抖音剧库" },
+  { id: "hema", to: "/boards/library/hema", label: "河马剧库" },
+  { id: "xifan", to: "/boards/library/xifan", label: "西饭剧库" },
 ] as const;
 
 export const BOARDS_TAB = {

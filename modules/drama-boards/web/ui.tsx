@@ -3,7 +3,7 @@ import { IntentLink } from "@aihot/web/components/ui/IntentLink";
 import { Badge } from "@aihot/web/components/ui/Badge";
 import { EmptyState } from "@aihot/web/components/ui/Page";
 import { badgeLabel, formatBeijingStamp, formatDelta, formatHeat } from "./format.ts";
-import { BOARDS_NAV_ITEMS } from "../nav.ts";
+import { BOARDS_NAV_ITEMS, PLATFORM_BOARDS } from "../nav.ts";
 
 export type Failure = {
   ok: false;
@@ -20,6 +20,26 @@ export function isFailure(v: { ok: boolean } | Failure): v is Failure {
 const RANK_COLOR = ["text-rank-1", "text-rank-2", "text-rank-3"];
 export const rankColor = (rank: number) => RANK_COLOR[rank - 1] ?? "text-rank-rest";
 export const padRank = (rank: number) => String(rank).padStart(2, "0");
+
+export function PlatformSwitch({ current }: { current: string }) {
+  return (
+    <nav aria-label="短剧榜单" className="mt-4 flex gap-1 overflow-x-auto pb-1 text-ui-caption-lg font-semibold lg:flex-wrap lg:overflow-visible">
+      {PLATFORM_BOARDS.map((item) => {
+        const active = current === item.id;
+        return (
+          <IntentLink
+            key={item.id}
+            to={item.to}
+            aria-current={active ? "page" : undefined}
+            className={`shrink-0 whitespace-nowrap rounded-tile px-2.5 py-2 ${active ? "bg-accent-soft text-accent" : "text-ink-3 hover:bg-bg-sunk hover:text-ink"}`}
+          >
+            {item.label}
+          </IntentLink>
+        );
+      })}
+    </nav>
+  );
+}
 
 export function Subnav({ current }: { current: string }) {
   return (
@@ -42,7 +62,23 @@ export function Subnav({ current }: { current: string }) {
 }
 
 /** Compact source note. Full license and snapshot details live at /boards/about. */
-export function DataNote({ date, stale, douyin = false }: { date?: string | null; stale?: boolean; douyin?: boolean }) {
+export function DataNote({ date, stale, douyin = false, partner }: { date?: string | null; stale?: boolean; douyin?: boolean; partner?: "hema" | "xifan" | null }) {
+  if (partner === "hema") {
+    return (
+      <p className="mt-1.5 text-ui-caption leading-relaxed text-ink-4">
+        河马栏目来自 kuaikaw.cn 首页公开栏目，顺序与来源一致。关注是来源展示文本。没有播放量、评分或官方名次，这里不补。
+        <IntentLink to="/boards/about" className="ml-1 text-ink-3 underline-offset-2 hover:underline">数据说明</IntentLink>
+      </p>
+    );
+  }
+  if (partner === "xifan") {
+    return (
+      <p className="mt-1.5 text-ui-caption leading-relaxed text-ink-4">
+        西饭按来源叶子题材排列，热度是展示文本，追剧是来源数字。同名剧用 source 和剧目编号区分。没有官方名次，这里不编。
+        <IntentLink to="/boards/about" className="ml-1 text-ink-3 underline-offset-2 hover:underline">数据说明</IntentLink>
+      </p>
+    );
+  }
   if (douyin) {
     return (
       <p className="mt-1.5 text-ui-caption leading-relaxed text-ink-4">

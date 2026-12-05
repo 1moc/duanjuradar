@@ -10,7 +10,7 @@ import type { Screen } from "@aihot/web/components/shell/screens";
 import { redirect } from "react-router";
 import { formatDelta, formatHeat } from "./format.ts";
 import {
-  BoardDateLine, DataNote, EditionHead, FailureState, padRank, Subnav, Switcher, VacantState, errorPayload, isFailure, type Failure,
+  BoardDateLine, DataNote, EditionHead, FailureState, padRank, PlatformSwitch, Subnav, Switcher, VacantState, errorPayload, isFailure, type Failure,
 } from "./ui.tsx";
 import { SharePosterButton, SharePosterActions } from "./share-poster.tsx";
 
@@ -27,19 +27,26 @@ type Board = {
     id: string; rank?: number; title: string; heat?: number | null; delta?: number | null;
     badge?: string | null; is_new?: boolean; tags?: string[]; days_on?: number; fav?: number | null; cover?: string | null; like?: number;
     play_vv?: number | null; episodes?: number | null;
+    follow?: string | null; heatText?: string | null; binge?: number | null;
+    provider?: string | null; externalId?: string | null;
   }>;
   list?: "hot" | "new" | "suggest" | "topic";
   ranked?: boolean;
   topic?: string | null;
   topicIndex?: number | null;
   topics?: Array<{ name: string; count: number; index: number }>;
+  column?: string | null;
+  columns?: Array<{ id: string; name: string; label: string; count: number }>;
+  genre?: string | null;
+  genreIndex?: number | null;
+  genres?: Array<{ name: string; count: number; index: number }>;
   dropped: Array<{ id?: string; last_rank?: number; title: string }>;
   summary: { count: number; new_entries?: number; dropped?: number };
 };
 
 type ListsOk = {
   ok: true;
-  platform?: "douyin";
+  platform?: "douyin" | "hema" | "xifan";
   fetchedAt: string;
   sourceUrl: string;
   date: string | null;
@@ -59,25 +66,32 @@ export async function loader({ request, params }: { request: Request; params: { 
   const list = url.searchParams.get("list") || "";
   const topic = url.searchParams.get("topic") || "";
   const index = url.searchParams.get("i") || "";
+  const col = url.searchParams.get("col") || "";
+  const genre = url.searchParams.get("genre") || "";
   const query = new URLSearchParams({ board });
   if (list) query.set("list", list);
   if (list === "topic" && topic) query.set("topic", topic);
   if (list === "topic" && !topic && index) query.set("i", index);
+  if (board === "hema" && col) query.set("col", col);
+  if (board === "xifan" && genre) query.set("genre", genre);
+  if (board === "xifan" && !genre && index) query.set("i", index);
   const data = await apiGet<Lists>(`/api/drama-boards/lists?${query}`, { signal: request.signal }).catch(errorPayload);
   return cachedPage(60, data);
 }
 
 export function meta({ loaderData }: { loaderData?: Lists }) {
-  const douyin = loaderData && !isFailure(loaderData) && loaderData.platform === "douyin";
-  const label = loaderData && !isFailure(loaderData) ? loaderData.board.label : "红果榜单";
-  const date = loaderData && !isFailure(loaderData) ? loaderData.date : null;
-  const boardId = loaderData && !isFailure(loaderData) ? loaderData.board.id : "hot";
-  const list = douyin ? loaderData.board.list ?? "hot" : null;
-  const path = douyin
+  const loaded = loaderData && !isFailure(loaderData) ? loaderData : null;
+  const platform = loaded?.platform;
+  const douyin = platform === "douyin";
+  const label = loaded ? loaded.board.label : platform === "hema" ? "河马短剧榜" : platform === "xifan" ? "西饭短剧榜" : "红果榜单";
+  const date = loaded ? loaded.date : null;
+  const boardId = loaded ? loaded.board.id : "hot";
+  const list = douyin && loaded ? loaded.board.list ?? "hot" : null;
+  const path = douyin && loaded
     ? listPath("/boards/lists/douyin", {
         list: list === "hot" ? null : list,
-        topic: list === "topic" && loaderData.board.topic ? loaderData.board.topic : null,
-        i: list === "topic" && !loaderData.board.topic && loaderData.board.topicIndex != null ? loaderData.board.topicIndex : null,
+        topic: list === "topic" && loaded.board.topic ? loaded.board.topic : null,
+        i: list === "topic" && !loaded.board.topic && loaded.board.topicIndex != null ? loaded.board.topicIndex : null,
       })
     : boardId === "hot" && !loaderData ? "/boards/lists" : `/boards/lists/${boardId}`;
   const description = douyin
@@ -86,8 +100,12 @@ export function meta({ loaderData }: { loaderData?: Lists }) {
       : list === "topic"
         ? `${label}来自官方「抖音短剧榜」专题的公开快照，专题名和剧目顺序都以接口返回为准。不是全平台剧库，也不是实时榜。`
         : list === "new"
-          ? `${label}来自官方「抖音短剧榜」H5 游客接口的公开快照，最新固定 4 部。不是全平台剧库，也不是实时榜。`
-          : `${label}来自官方「抖音短剧榜」H5 游客接口的公开快照，最热固定 7 部。不是全平台剧库，也不是实时榜。`
+          ? `${label}来自官方「抖音短剧榜」H5 游客接口的公开快照，新剧榜固定 4 部。不是全平台剧库，也不是实时榜。`
+          : `${label}来自官方「抖音短剧榜」H5 游客接口的公开快照，热剧榜固定 7 部。不是全平台剧库，也不是实时榜。`
+    : platform === "hema"
+      ? `${label}来自河马首页公开栏目，按来源顺序，不编官方热度名次。`
+      : platform === "xifan"
+        ? `${label}来自西饭叶子题材目录，按来源顺序，不编官方名次。同名剧保留 source 与剧目编号。`
     : date ? `${label}的已发布完整排名（短剧排行榜），数据日期 ${date}。不是实时排行。` : "红果短剧官方热播榜（短剧排行榜）的已发布完整排名。不是实时排行。";
   return pageMeta({
     title: `${label} · 短剧榜单`,
@@ -110,25 +128,36 @@ export function meta({ loaderData }: { loaderData?: Lists }) {
 export default function BoardsListsPage() {
   const data = useLoaderData<typeof loader>();
   const { pathname } = useLocation();
+  const path = pathname.replace(/\/+$/, "");
+  const pathPlatform = path.endsWith("/lists/douyin") ? "douyin" : path.endsWith("/lists/hema") ? "hema" : path.endsWith("/lists/xifan") ? "xifan" : "hongguo";
   const douyin = data.ok && data.platform === "douyin";
-  const title = data.ok ? data.board.label : "红果榜单";
-  const posterSrc = data.ok && !douyin ? `/og/boards/lists/${encodeURIComponent(data.board.id)}.png` : "";
+  const hema = data.ok && data.platform === "hema";
+  const xifan = data.ok && data.platform === "xifan";
+  const partner = hema ? "hema" as const : xifan ? "xifan" as const : null;
+  const platformId = data.ok && data.platform ? data.platform : pathPlatform;
+  const title = data.ok ? data.board.label : partner === "hema" ? "河马短剧榜" : partner === "xifan" ? "西饭短剧榜" : "红果榜单";
+  const posterSrc = data.ok && !douyin && !partner ? `/og/boards/lists/${encodeURIComponent(data.board.id)}.png` : "";
   const posterFile = data.ok ? `短剧雷达-${title}-${data.board.date ?? data.date ?? "榜单"}.png` : "短剧雷达-榜单.png";
-  const subnav = douyin ? "/boards/lists/douyin" : pathname === "/boards/lists" ? "/boards/lists" : data.ok ? `/boards/lists/${data.board.id}` : "/boards/lists";
+  const subnav = pathname === "/boards/lists" ? "/boards/lists" : data.ok && !douyin && !partner ? `/boards/lists/${data.board.id}` : "/boards/lists";
   return (
     <div className="pb-10">
       <PhoneBar back={{ to: "/boards", label: "短剧榜单" }} title={title} actions={posterSrc ? <SharePosterActions src={posterSrc} title={title} fileName={posterFile} /> : undefined} />
       <EditionHead
         crumb={<><IntentLink to="/boards">短剧榜单</IntentLink><span> / </span><span>{title}</span></>}
         date={data.ok ? <>数据日期 {data.board.date ?? data.date ?? "未公布"}</> : null}
-        eyebrow={douyin ? "抖音短剧榜" : "红果榜单"}
+        eyebrow={douyin ? "抖音短剧榜" : hema ? "河马短剧榜" : xifan ? "西饭短剧榜" : "红果榜单"}
         title={title}
         actions={posterSrc ? <span className="hidden lg:inline"><SharePosterButton src={posterSrc} title={title} fileName={posterFile} /></span> : undefined}
       />
       {data.ok && <BoardDateLine date={data.board.date ?? data.date} fetchedAt={data.fetchedAt} />}
-      <Subnav current={subnav} />
+      <PlatformSwitch current={platformId} />
+      {platformId === "hongguo" ? <Subnav current={subnav} /> : null}
       {douyin ? (
         <DouyinListTabs board={data.board} />
+      ) : hema && data.ok ? (
+        <PartnerTabs label="河马栏目" tabs={(data.board.columns ?? []).map((column) => ({ id: column.name, label: column.label, to: column.name === data.board.columns?.[0]?.name ? "/boards/lists/hema" : `/boards/lists/hema?col=${encodeURIComponent(column.name)}` }))} current={data.board.column ?? ""} />
+      ) : xifan && data.ok ? (
+        <PartnerTabs label="西饭题材" tabs={(data.board.genres ?? []).map((genre) => ({ id: String(genre.index), label: genre.name, to: genre.index === 0 ? "/boards/lists/xifan" : `/boards/lists/xifan?i=${genre.index}` }))} current={data.board.genreIndex == null ? "" : String(data.board.genreIndex)} />
       ) : data.ok ? (
         <Switcher
           items={data.boardIds}
@@ -142,10 +171,12 @@ export default function BoardsListsPage() {
         <VacantState title={data.platform === "douyin" && data.board.ranked === false ? `${data.board.label}没有可展示的剧目` : `${data.board.label}这一期没有可展示的排名`} />
       ) : data.platform === "douyin" ? (
         <DouyinListsBody data={data} />
+      ) : data.platform === "hema" || data.platform === "xifan" ? (
+        <PartnerListsBody data={data} />
       ) : (
         <ListsBody data={data} />
       )}
-      <DataNote date={data.ok ? (data.date ?? null) : null} douyin={Boolean(data.ok && data.platform === "douyin")} />
+      <DataNote date={data.ok ? (data.date ?? null) : null} douyin={Boolean(data.ok && data.platform === "douyin")} partner={partner} />
     </div>
   );
 }
@@ -259,22 +290,22 @@ function douyinTopicHref(topic: { name: string; index: number }) {
 function DouyinListTabs({ board }: { board: Board }) {
   const kind = board.list ?? "hot";
   const tabs = [
-    { id: "hot", label: "最热", to: "/boards/lists/douyin" },
-    { id: "new", label: "最新", to: "/boards/lists/douyin?list=new" },
-    { id: "suggest", label: "推荐", to: "/boards/lists/douyin?list=suggest" },
-    { id: "topic", label: "分类", to: "/boards/lists/douyin?list=topic" },
+    { id: "new", label: "新剧榜", to: "/boards/lists/douyin?list=new" },
+    { id: "hot", label: "热剧榜", to: "/boards/lists/douyin" },
+    { id: "suggest", label: "推荐榜", to: "/boards/lists/douyin?list=suggest" },
+    { id: "topic", label: "专题榜", to: "/boards/lists/douyin?list=topic" },
   ] as const;
   const topics = board.topics ?? [];
   return (
     <>
-      <nav aria-label="抖音榜单" className="mt-3 flex gap-1 overflow-x-auto text-ui-caption-lg font-semibold">
+      <nav aria-label="抖音短剧榜" className="mt-3 flex gap-1 overflow-x-auto text-ui-caption-lg font-semibold">
         {tabs.map((tab) => {
           const active = kind === tab.id;
           return <IntentLink key={tab.id} to={tab.to} aria-current={active ? "page" : undefined} className={douyinTabClass(active)}>{tab.label}</IntentLink>;
         })}
       </nav>
       {kind === "topic" && topics.length > 1 ? (
-        <nav aria-label="抖音分类" className="mt-2 flex gap-1 overflow-x-auto text-ui-caption-lg font-semibold">
+        <nav aria-label="专题" className="mt-2 flex gap-1 overflow-x-auto text-ui-caption-lg font-semibold">
           {topics.map((topic) => {
             const active = topic.name ? topic.name === board.topic : topic.index === board.topicIndex;
             return (
@@ -286,6 +317,66 @@ function DouyinListTabs({ board }: { board: Board }) {
         </nav>
       ) : null}
     </>
+  );
+}
+
+function PartnerTabs({ label, tabs, current }: { label: string; tabs: Array<{ id: string; label: string; to: string }>; current: string }) {
+  if (tabs.length === 0) return null;
+  return (
+    <nav aria-label={label} className="mt-3 flex gap-1 overflow-x-auto text-ui-caption-lg font-semibold">
+      {tabs.map((tab) => {
+        const active = tab.id === current;
+        return <IntentLink key={tab.id} to={tab.to} aria-current={active ? "page" : undefined} className={douyinTabClass(active)}>{tab.label}</IntentLink>;
+      })}
+    </nav>
+  );
+}
+
+function PartnerListsBody({ data }: { data: ListsOk }) {
+  const rows = data.board.rows;
+  const [q, setQ] = useState("");
+  const filtered = rows.filter((row) => `${row.title} ${(row.tags ?? []).join(" ")} ${row.provider ?? ""} ${row.externalId ?? ""}`.toLowerCase().includes(q.trim().toLowerCase()));
+  return (
+    <section className="pt-2" aria-label={data.board.label}>
+      <div className="dj-stats">
+        <span>本栏 {rows.length} 部</span>
+        <span>按来源顺序，不编排名</span>
+      </div>
+      <div className="dj-toolbar dj-ranks-toolbar">
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索剧名或题材" aria-label="搜索剧名或题材" />
+      </div>
+      {filtered.length === 0 ? <VacantState title="没有符合条件的剧目" /> : (
+        <ul className="dj-rank-grid" aria-label={`${data.board.label}海报卡片`}>
+          {filtered.map((row, index) => <PartnerBoardCard key={row.id} row={row} eager={index < 4} xifan={data.platform === "xifan"} />)}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function PartnerBoardCard({ row, eager, xifan }: { row: BoardRow; eager: boolean; xifan: boolean }) {
+  return (
+    <li>
+      <IntentLink to={`/boards/dramas/${encodeURIComponent(row.id)}`} className="dj-rank-card">
+        <span className="dj-rank-cover">
+          <RankPoster src={row.cover} title={row.title} eager={eager} />
+        </span>
+        <span className="dj-rank-content">
+          <span className="dj-rank-meta">
+            <span className="dj-rank-genre">{row.tags?.[0] ?? ""}</span>
+          </span>
+          <span className="dj-rank-title">{row.title}</span>
+          <span className="dj-rank-metrics">
+            {row.follow ? <span><small>关注</small><strong>{row.follow}</strong></span> : null}
+            {row.heatText ? <span><small>热度</small><strong>{row.heatText}</strong></span> : null}
+            {row.binge != null ? <span><small>追剧</small><b>{row.binge.toLocaleString("zh-CN")}</b></span> : null}
+            {row.episodes != null ? <span><small>集数</small><b>{row.episodes}</b></span> : null}
+          </span>
+          {xifan ? <span className="dj-rank-genre">{row.provider} · {row.externalId}</span> : null}
+        </span>
+        <span className="dj-rank-next" aria-hidden="true">›</span>
+      </IntentLink>
+    </li>
   );
 }
 

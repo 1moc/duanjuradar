@@ -20,7 +20,9 @@ export const { clientLoader, shouldRevalidate } = pageReuse<typeof loader>();
 
 type Credit = { id: string; name: string; role: string | null; portrait: string | null };
 type Related = { id: string; title: string; reason: "cast" | "tag"; poster: string | null };
-type Point = { date?: string; heat?: number; fav?: number; like?: number; rating?: number; ranks?: Record<string, number> };
+type Point = { date?: string; heat?: number; fav?: number; like?: number; rating?: number; binge?: number; ranks?: Record<string, number> };
+type Field = { label: string; value: string };
+type Chapter = { index: number; title: string; likeNum: number | null; videoStarsNum?: string | null; duration?: number | null; locked: boolean | null };
 type Drama = {
   ok: true;
   id: string;
@@ -47,7 +49,17 @@ type Drama = {
   related?: Related[];
   fetchedAt?: string;
   date?: string | null;
-  platform?: "hongguo" | "douyin";
+  platform?: "hongguo" | "douyin" | "hema" | "xifan";
+  fields?: Field[];
+  chapters?: Chapter[];
+  followCount?: string | null;
+  playViewText?: string | null;
+  bingeWatchNumber?: number | null;
+  provider?: string | null;
+  externalId?: string | null;
+  qualification?: string | null;
+  statusDesc?: string | null;
+  officialSite?: string | null;
   account?: string | null;
   play_vv?: number | null;
   hot_rank?: number | null;
@@ -146,6 +158,35 @@ function verifiedDouyinLink(id: string, value?: string | null) {
   }
 }
 
+function officialSiteHref(value?: string | null) {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase();
+    if (url.protocol !== "https:" || (host !== "www.youlishipin.com" && host !== "youlishipin.com")) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+function verifiedPartnerLink(platform: "hema" | "xifan", id: string, value?: string | null) {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password) return null;
+    if (/\.(?:mp4|m3u8)(?:$|\?)/i.test(url.pathname) || url.pathname.includes("video302")) return null;
+    const host = url.hostname.toLowerCase();
+    if (platform === "hema") {
+      return host === "www.kuaikaw.cn" && url.pathname === `/drama/${id.slice(3)}` ? url.href : null;
+    }
+    if (host === "youlishipin.com" || host.endsWith(".youlishipin.com") || host.endsWith(".heytapmobi.com")) return url.href;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 function verifiedHongguoLink(value?: string | null) {
   if (!value) return null;
   try {
@@ -162,10 +203,15 @@ export default function DramaDetailPage() {
   const [copied, setCopied] = useState(false);
   const [coverFailed, setCoverFailed] = useState(false);
   const douyin = data.platform === "douyin";
-  const watch = douyin ? verifiedDouyinLink(data.id, data.watch_url) : verifiedHongguoLink(data.watch_url);
+  const partner = data.platform === "hema" || data.platform === "xifan" ? data.platform : null;
+  const watch = partner ? verifiedPartnerLink(partner, data.id, data.watch_url) : douyin ? verifiedDouyinLink(data.id, data.watch_url) : verifiedHongguoLink(data.watch_url);
+  const libraryTo = partner === "hema" ? "/boards/library/hema" : partner === "xifan" ? "/boards/library/xifan" : douyin ? "/boards/library/douyin" : "/boards/library";
+  const libraryLabel = partner === "hema" ? "河马剧库" : partner === "xifan" ? "西饭剧库" : douyin ? "抖音剧库" : "短剧库";
   const kind = data.kind ? (KIND_LABEL[data.kind] ?? data.kind) : null;
   const metrics = data.metrics ?? { heat: null, fav: null, like: null, rating: null };
-  const kpis: Array<[string, string, string]> = douyin
+  const kpis: Array<[string, string, string]> = partner
+    ? (data.fields ?? []).slice(0, 4).map((field) => [field.label, field.value, ""] as [string, string, string])
+    : douyin
     ? [
         data.play_vv != null ? ["累计播放", splitCount(data.play_vv).value, splitCount(data.play_vv).unit] as [string, string, string] : null,
         metrics.fav != null ? ["累计收藏", splitCount(metrics.fav).value, splitCount(metrics.fav).unit] as [string, string, string] : null,
@@ -185,21 +231,23 @@ export default function DramaDetailPage() {
     await copyText(window.location.href);
     setCopied(true);
   }
-  const metaLine = douyin
+  const metaLine = partner
+    ? [data.meta.tags.slice(0, 3).join(" / ") || null, data.meta.episodes != null ? `${data.meta.episodes} 集` : null, data.statusDesc, partner === "xifan" && data.provider ? `${data.provider} · ${data.externalId}` : null].filter(Boolean).join("　/　")
+    : douyin
     ? [data.meta.tags.slice(0, 3).join(" / ") || null, data.meta.episodes != null ? `${data.meta.episodes} 集` : null, data.account ? `账号 ${data.account}` : null].filter(Boolean).join("　/　")
     : [kind, data.meta.episodes != null ? `${data.meta.episodes} 集` : null, data.meta.first_visible ? `${data.meta.first_visible} 上线` : null].filter(Boolean).join("　/　");
   return (
     <div className="dc-detail pb-10">
       <PhoneBar
-        back={{ to: douyin ? "/boards/library/douyin" : "/boards/library", label: douyin ? "抖音剧库" : "短剧库" }}
+        back={{ to: libraryTo, label: libraryLabel }}
         title={data.title}
-        actions={<SharePosterActions src={`/og/boards/dramas/${encodeURIComponent(data.id)}.png`} title={data.title} fileName={`短剧雷达-${data.title}.png`} extraBar={<BarButton label={copied ? "已复制" : "复制链接"} onClick={copyLink}><IconCopy size={20} /></BarButton>} />}
+        actions={partner ? <BarButton label={copied ? "已复制" : "复制链接"} onClick={copyLink}><IconCopy size={20} /></BarButton> : <SharePosterActions src={`/og/boards/dramas/${encodeURIComponent(data.id)}.png`} title={data.title} fileName={`短剧雷达-${data.title}.png`} extraBar={<BarButton label={copied ? "已复制" : "复制链接"} onClick={copyLink}><IconCopy size={20} /></BarButton>} />}
       />
       <div className="dj-crumb dc-detail-crumb pt-3 lg:pt-1">
         <span>
           <IntentLink to="/boards">短剧榜单</IntentLink>
           <span> / </span>
-          <IntentLink to={douyin ? "/boards/library/douyin" : "/boards/library"}>{douyin ? "抖音剧库" : "短剧库"}</IntentLink>
+          <IntentLink to={libraryTo}>{libraryLabel}</IntentLink>
           <span> / </span>
           <span>剧集详情</span>
         </span>
@@ -224,13 +272,14 @@ export default function DramaDetailPage() {
           <div className="dc-detail-actions">
             {watch ? (
               <a className="dc-watch" href={watch} target="_blank" rel="noopener noreferrer" data-watch-cta="">
-                <img src={douyin ? "/douyin-logo.svg" : "/boards-app/assets/hongguo-app-logo.png"} width={20} height={20} alt={douyin ? "抖音" : "红果短剧"} />
-                {douyin ? "去抖音观看" : "去红果观看"}
+                {partner ? null : <img src={douyin ? "/douyin-logo.svg" : "/boards-app/assets/hongguo-app-logo.png"} width={20} height={20} alt={douyin ? "抖音" : "红果短剧"} />}
+                {partner === "hema" ? "去河马观看" : partner === "xifan" ? "去西饭观看" : douyin ? "去抖音观看" : "去红果观看"}
               </a>
             ) : (
-              <p>{douyin ? "暂无已收录的抖音观看链接" : "暂无已收录的红果观看链接"}</p>
+              <p>{partner === "xifan" ? "西饭没有公开的单剧网页，不能从这里跳到这一部。" : partner === "hema" ? "暂无已核对的河马观看链接" : douyin ? "暂无已收录的抖音观看链接" : "暂无已收录的红果观看链接"}</p>
             )}
-            <span className="hidden lg:inline-flex items-center"><SharePosterButton src={`/og/boards/dramas/${encodeURIComponent(data.id)}.png`} title={data.title} fileName={`短剧雷达-${data.title}.png`} /></span>
+            {partner === "xifan" && officialSiteHref(data.officialSite) ? <a className="dc-cast-jump" href={officialSiteHref(data.officialSite)!} target="_blank" rel="noopener noreferrer">西饭官网</a> : null}
+            {partner ? null : <span className="hidden lg:inline-flex items-center"><SharePosterButton src={`/og/boards/dramas/${encodeURIComponent(data.id)}.png`} title={data.title} fileName={`短剧雷达-${data.title}.png`} /></span>}
             {credits.length > 0 ? <a className="dc-cast-jump" href="#cast">演员表（{credits.length}）</a> : null}
           </div>
         </div>
@@ -246,7 +295,7 @@ export default function DramaDetailPage() {
       </dl>
       <div className="dc-detail-body">
         <section className="dj-panel">
-          <TrendChart points={data.points} rankLabels={douyin ? { hot: "抖音最热榜", newest: "抖音最新榜" } : undefined} />
+          {partner ? <PartnerTrend data={data} /> : <TrendChart points={data.points} rankLabels={douyin ? { hot: "热剧榜", newest: "新剧榜" } : undefined} />}
         </section>
         <div className="dc-detail-side">
         <section className="dj-panel">
@@ -254,16 +303,21 @@ export default function DramaDetailPage() {
           <table className="dj-rank-record">
             <thead><tr><th>榜单</th><th>本期</th><th>最好</th><th>在榜</th></tr></thead>
             <tbody>
-              {douyin ? (
+              {partner ? (
+                <tr>
+                  <td>{partner === "hema" ? "河马栏目" : "西饭题材"}</td>
+                  <td colSpan={3}>按来源顺序，没有官方名次</td>
+                </tr>
+              ) : douyin ? (
                 <>
                   <tr>
-                    <td><IntentLink to="/boards/lists/douyin">抖音最热榜</IntentLink></td>
+                    <td><IntentLink to="/boards/lists/douyin">热剧榜</IntentLink></td>
                     <td><b>{data.hot_rank != null ? `#${data.hot_rank}` : "—"}</b></td>
                     <td>—</td>
                     <td>—</td>
                   </tr>
                   <tr>
-                    <td><IntentLink to="/boards/lists/douyin?list=new">抖音最新榜</IntentLink></td>
+                    <td><IntentLink to="/boards/lists/douyin?list=new">新剧榜</IntentLink></td>
                     <td><b>{data.new_rank != null ? `#${data.new_rank}` : "—"}</b></td>
                     <td>—</td>
                     <td>—</td>
@@ -296,12 +350,20 @@ export default function DramaDetailPage() {
           <div className="dj-brandline"><h2>演员与角色</h2><IntentLink to="/boards/actors">查看演员榜</IntentLink></div>
           {credits.length ? (
             <div className="dj-credit-grid">
-              {credits.map((c) => (
-                <IntentLink key={c.id} to={`/boards/actors/${encodeURIComponent(c.id)}`} className="dj-credit-entry">
-                  {c.portrait ? <img src={c.portrait} alt={`${c.name}的照片`} /> : <span className="dj-face">{c.name.slice(0, 1)}</span>}
-                  <div><b>{c.name}</b><small>{c.role ? `饰 ${c.role}` : "参演"}</small></div>
-                </IntentLink>
-              ))}
+              {credits.map((c) => {
+                const named = partner ? (
+                  <span className="dj-credit-entry">
+                    <span className="dj-face">{c.name.slice(0, 1)}</span>
+                    <div><b>{c.name}</b><small>来源署名</small></div>
+                  </span>
+                ) : (
+                  <IntentLink to={`/boards/actors/${encodeURIComponent(c.id)}`} className="dj-credit-entry">
+                    {c.portrait ? <img src={c.portrait} alt={`${c.name}的照片`} /> : <span className="dj-face">{c.name.slice(0, 1)}</span>}
+                    <div><b>{c.name}</b><small>{c.role ? `饰 ${c.role}` : "参演"}</small></div>
+                  </IntentLink>
+                );
+                return <span key={c.id}>{named}</span>;
+              })}
             </div>
           ) : <p>快照里暂无演员署名。</p>}
         </section>
@@ -328,7 +390,130 @@ export default function DramaDetailPage() {
           <p className="mt-2"><IntentLink to={`/boards/dramas/${encodeURIComponent(data.counterpart.id)}`} className="font-semibold text-accent hover:underline">{data.counterpart.title}</IntentLink></p>
         </section>
       ) : null}
-      <DataNote date={snapshotDate} douyin={douyin} />
+      {(data.chapters ?? []).length > 0 ? (
+        <section className="dj-panel mt-4">
+          <div className="dj-brandline"><h2>分集</h2><span className="small-en">EPISODES</span></div>
+          <ul className="mt-3 divide-y divide-line-soft text-ui-label text-ink-2">
+            {(data.chapters ?? []).slice(0, 12).map((chapter) => (
+              <li key={chapter.index} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+                <span>{chapter.title}</span>
+                <span className="text-ui-caption text-ink-4">
+                  {chapter.likeNum != null ? `点赞 ${chapter.likeNum.toLocaleString("zh-CN")}` : ""}
+                  {chapter.duration != null ? ` · ${Math.round(chapter.duration)} 秒` : ""}
+                  {chapter.videoStarsNum ? ` · 星标展示 ${chapter.videoStarsNum}` : ""}
+                  {chapter.locked ? " · 锁定" : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {(data.chapters ?? []).length > 12 ? <p className="mt-2 text-ui-caption text-ink-4">共 {(data.chapters ?? []).length} 集，这里列出前 12 集。不提供播放地址。</p> : <p className="mt-2 text-ui-caption text-ink-4">不提供播放地址。</p>}
+          {partner === "hema" && (data.chapters ?? []).some((chapter) => chapter.videoStarsNum) ? <p className="mt-1 text-ui-caption text-ink-4">星标展示是来源原文字段，没有被当成播放量或收藏。</p> : null}
+        </section>
+      ) : null}
+      <DataNote date={snapshotDate} douyin={douyin} partner={partner} />
+    </div>
+  );
+}
+
+function PartnerTrend({ data }: { data: Drama }) {
+  const binge = data.points.find((point) => point.binge != null && point.date);
+  const likes = (data.chapters ?? []).filter((chapter) => chapter.likeNum != null);
+  return (
+    <>
+      <div className="dj-brandline dj-sect dc-trend-head"><h2>历史趋势</h2></div>
+      <p className="dc-trend-note">目前只有这一期快照。历史从采集之后开始，这里不补过去的点。</p>
+      {binge?.date ? (
+        <div className="dc-trend-single">
+          <strong>{binge.binge!.toLocaleString("zh-CN")}</strong>
+          <span>追剧</span>
+          <i aria-hidden="true" />
+          <time dateTime={binge.date}>{trendTick(binge.date)}</time>
+        </div>
+      ) : (
+        <div className="dc-trend-single">
+          <strong>{data.followCount || data.playViewText || "—"}</strong>
+          <span>{data.followCount ? "关注" : data.playViewText ? "热度" : "本期还没有可画成曲线的数字"}</span>
+          {snapshotDateOf(data) ? <time dateTime={snapshotDateOf(data)!}>{trendTick(snapshotDateOf(data)!)}</time> : null}
+        </div>
+      )}
+      {likes.length >= 2 ? <EpisodeLikeChart chapters={likes} /> : null}
+    </>
+  );
+}
+
+function snapshotDateOf(data: Drama): string | null {
+  return data.date ?? data.meta.last_seen ?? null;
+}
+
+function EpisodeLikeChart({ chapters }: { chapters: Chapter[] }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    const draw = () => {
+      const ctx = node.getContext("2d");
+      if (!ctx) return;
+      const w = node.clientWidth || 640;
+      const h = node.clientHeight || 240;
+      const ratio = window.devicePixelRatio || 1;
+      node.width = w * ratio;
+      node.height = h * ratio;
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      const theme = getComputedStyle(node);
+      const ink = theme.getPropertyValue("--dj-ink-3").trim() || "#5e6b5d";
+      const line = theme.getPropertyValue("--dj-rule").trim() || "#dce2d6";
+      ctx.clearRect(0, 0, w, h);
+      const vals = chapters.map((chapter) => chapter.likeNum ?? 0);
+      const max = Math.max(...vals, 1);
+      const left = 48;
+      const right = w - 12;
+      const top = 16;
+      const bottom = h - 24;
+      ctx.font = "12px Menlo, monospace";
+      ctx.fillStyle = ink;
+      ctx.strokeStyle = line;
+      for (let i = 0; i < 4; i++) {
+        const y = top + (bottom - top) * i / 3;
+        ctx.beginPath();
+        ctx.moveTo(left, y);
+        ctx.lineTo(right, y);
+        ctx.stroke();
+        ctx.fillText(String(Math.round(max - max * i / 3)), 0, y + 4);
+      }
+      const xy = chapters.map((chapter, index) => {
+        const x = chapters.length === 1 ? (left + right) / 2 : left + (right - left) * index / (chapters.length - 1);
+        const y = bottom - (chapter.likeNum ?? 0) / max * (bottom - top);
+        return [x, y] as const;
+      });
+      ctx.beginPath();
+      xy.forEach(([x, y], index) => index ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+      ctx.strokeStyle = "#547536";
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      for (const [x, y] of xy) {
+        ctx.beginPath();
+        ctx.arc(x, y, 2.6, 0, Math.PI * 2);
+        ctx.fillStyle = "#506e37";
+        ctx.fill();
+      }
+      ctx.textAlign = "center";
+      ctx.fillStyle = ink;
+      const marks = new Set([0, chapters.length - 1]);
+      for (const index of marks) {
+        const chapter = chapters[index];
+        if (chapter) ctx.fillText(String(chapter.index), xy[index]![0], h - 4);
+      }
+    };
+    draw();
+    const ro = new ResizeObserver(draw);
+    ro.observe(node);
+    return () => ro.disconnect();
+  }, [chapters]);
+  return (
+    <div className="mt-4">
+      <div className="dj-brandline"><h2>分集点赞</h2></div>
+      <p className="dc-trend-note">横轴是集数，数字来自这一期详情，不是按日期补出来的历史。</p>
+      <canvas role="img" aria-label="分集点赞" className="dj-chart" ref={ref} />
     </div>
   );
 }

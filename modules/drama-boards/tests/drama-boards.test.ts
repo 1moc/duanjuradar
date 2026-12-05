@@ -81,7 +81,6 @@ test("nav items list the uploaded workspace pages in a stable order", () => {
     "/boards/lists/real",
     "/boards/lists/ai",
     "/boards/lists/comic",
-    "/boards/lists/douyin",
     "/boards/lists",
     "/boards/actors",
     "/boards/movers",
@@ -95,7 +94,6 @@ test("nav items list the uploaded workspace pages in a stable order", () => {
     "真人剧热播榜",
     "AI剧热播榜",
     "漫剧热播榜",
-    "抖音最热榜",
     "红果榜单",
     "演员榜",
     "飙升榜",
@@ -123,6 +121,8 @@ test("the site lists this module in all three module registries and keeps offici
     "boards/structure",
     "boards/library",
     "boards/library/douyin",
+    "boards/library/hema",
+    "boards/library/xifan",
     "boards/journal",
     "boards/journal/archive",
     "boards/journal/:slug",
@@ -637,13 +637,13 @@ test("douyin lists page serves hot, new, suggestion and official topics without 
   const hot = (await get("/api/drama-boards/lists?board=douyin")).json();
   assert.equal(hot.ok, true);
   assert.equal(hot.board.list, "hot");
-  assert.equal(hot.board.label, "抖音最热榜");
+  assert.equal(hot.board.label, "热剧榜");
   assert.equal(hot.board.ranked, true);
   assert.deepEqual(hot.board.rows.map((row: { id: string; rank: number }) => [row.id, row.rank]), [["7447840066937817100", 1], ["7447840066937817101", 2]]);
 
   const newest = (await get("/api/drama-boards/lists?board=douyin&list=new")).json();
   assert.equal(newest.board.list, "new");
-  assert.equal(newest.board.label, "抖音最新榜");
+  assert.equal(newest.board.label, "新剧榜");
   assert.deepEqual(newest.board.rows.map((row: { id: string; rank: number }) => [row.id, row.rank]), [["7466367683592718300", 1], ["7466367683592718301", 2]]);
 
   const unknown = (await get("/api/drama-boards/lists?board=douyin&list=nope")).json();
@@ -652,7 +652,7 @@ test("douyin lists page serves hot, new, suggestion and official topics without 
 
   const suggest = (await get("/api/drama-boards/lists?board=douyin&list=suggest")).json();
   assert.equal(suggest.board.list, "suggest");
-  assert.equal(suggest.board.label, "抖音推荐榜");
+  assert.equal(suggest.board.label, "推荐榜");
   assert.equal(suggest.board.ranked, false);
   assert.deepEqual(suggest.board.rows.map((row: { id: string }) => row.id), ["7355027637057620009", "7375018603420878859"]);
   assert.equal(suggest.board.rows[0].rank, undefined);
@@ -679,15 +679,15 @@ test("douyin lists page serves hot, new, suggestion and official topics without 
   const dir = path.dirname(fileURLToPath(import.meta.url));
   const lists = readFileSync(path.join(dir, "../web/lists.tsx"), "utf8");
   const journal = readFileSync(path.join(dir, "../web/journal-issue.tsx"), "utf8");
-  assert.match(lists, /aria-label="抖音榜单"/);
-  assert.match(lists, /最热/);
+  assert.match(lists, /aria-label="抖音短剧榜"/);
+  assert.match(lists, /热剧榜/);
   assert.match(lists, /list=new/);
-  assert.match(lists, /最新/);
+  assert.match(lists, /新剧榜/);
   assert.match(lists, /list=suggest/);
-  assert.match(lists, /推荐/);
+  assert.match(lists, /推荐榜/);
   assert.match(lists, /list=topic/);
-  assert.match(lists, /分类/);
-  assert.match(lists, /aria-label="抖音分类"/);
+  assert.match(lists, /专题榜/);
+  assert.match(lists, /aria-label="专题"/);
   assert.match(lists, /placeholder="搜索剧名或题材"/);
   assert.match(lists, /ranked && row\.rank != null && row\.rank > 0/);
   assert.doesNotMatch(lists, /六月好剧安利|热烈浪漫夏日剧场/);

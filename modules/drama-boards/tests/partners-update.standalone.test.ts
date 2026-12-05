@@ -1,7 +1,7 @@
 // Hema and Xifan scheduled refresh: merge, ingest, pagination, no invented metrics, no other platform.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, watch, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -379,15 +379,21 @@ test("request headers stay on the official hosts and carry no session tokens", (
 test("the shell uses partners-update.lock and will not take the Hongguo or Douyin locks", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "partners-sh-"));
   const logDir = path.join(dir, "log");
+  const hold = path.join(dir, "holding");
+  const stop = path.join(dir, "stop");
   const fake = path.join(dir, "fake-node");
-  writeFileSync(fake, "#!/bin/bash\nsleep 4\n");
+  spawnSync("mkfifo", [stop]);
+  writeFileSync(fake, "#!/bin/bash\ntouch \"$PARTNERS_HOLD\"\nread -r < \"$PARTNERS_STOP\"\n");
   spawnSync("chmod", ["+x", fake, SCRIPT]);
   const env = {
     ...process.env,
     DUANJU_RADAR_ROOT: dir,
     PARTNERS_LOG_DIR: logDir,
     PARTNERS_NODE: fake,
+    PARTNERS_HOLD: hold,
+    PARTNERS_STOP: stop,
   };
+  let first: ReturnType<typeof spawn> | undefined;
   try {
     const refused = spawnSync("bash", [SCRIPT], {
       env: { ...env, PARTNERS_LOCK_FILE: path.join(dir, "daily-update.lock") },
@@ -404,23 +410,40 @@ test("the shell uses partners-update.lock and will not take the Hongguo or Douyi
     assert.equal(existsSync(path.join(dir, "douyin-update.lock")), false);
 
     const lock = path.join(logDir, "partners-update.lock");
-    const first = spawn("bash", [SCRIPT], {
+    first = spawn("bash", [SCRIPT], {
       env: { ...env, PARTNERS_LOCK_FILE: lock },
       detached: true,
       stdio: "ignore",
     });
-    for (let i = 0; i < 30 && !existsSync(lock); i += 1) await new Promise((resolve) => setTimeout(resolve, 100));
+    await new Promise<void>((resolve, reject) => {
+      let settled = false;
+      const watcher = watch(dir);
+      const finish = (error?: Error) => {
+        if (settled) return;
+        settled = true;
+        watcher.close();
+        if (error) reject(error);
+        else resolve();
+      };
+      watcher.on("change", () => { if (existsSync(hold)) finish(); });
+      watcher.on("error", finish);
+      first!.once("error", finish);
+      first!.once("exit", (code) => finish(new Error(`holder exited ${code} before the lock was held`)));
+      if (existsSync(hold)) finish();
+    });
     const second = spawnSync("bash", [SCRIPT], {
       env: { ...env, PARTNERS_LOCK_FILE: lock },
       encoding: "utf8",
     });
     assert.equal(second.status, 0);
     assert.match(second.stdout, /another partners update is running/);
-    if (first.pid) {
+    const exited = new Promise((resolve) => first!.once("exit", resolve));
+    writeFileSync(stop, "\n");
+    await exited;
+  } finally {
+    if (first?.pid && first.exitCode == null) {
       try { process.kill(-first.pid, "SIGTERM"); } catch { first.kill("SIGTERM"); }
     }
-    await new Promise((resolve) => first.on("exit", resolve));
-  } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });

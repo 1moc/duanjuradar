@@ -234,6 +234,8 @@ export default defineServerModule({
       });
     });
 
+    app.get("/api/drama-boards/douyin/boards", async (_req, reply) => replyDouyinBoards(reply));
+
     app.get("/api/drama-boards/journal", async (_req, reply) => {
       const issues = listJournal();
       return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({
@@ -326,6 +328,19 @@ export default defineServerModule({
   },
 });
 
+function douyinUnranked(series: DouyinSeries) {
+  return {
+    id: series.id,
+    title: series.title,
+    play_vv: series.play_vv,
+    fav: series.collect_vv,
+    heat: series.hot_value,
+    tags: series.tags,
+    cover: series.cover,
+    episodes: series.episodes,
+  };
+}
+
 function douyinPublic(series: DouyinSeries, rank: number | null) {
   return {
     id: series.id,
@@ -405,6 +420,25 @@ async function replyDouyinList(req: { query: unknown }, reply: { header: (k: str
     },
     boardIds: [],
     empty: rows.length === 0,
+    attribution: ATTRIBUTION,
+    source: DEFAULT_SOURCE,
+  });
+}
+
+async function replyDouyinBoards(reply: { header: (k: string, v: string) => { send: (b: unknown) => unknown } }) {
+  const snap = await loadDouyinSnapshot();
+  if (!snap.ok) {
+    return reply.header("cache-control", "public, max-age=30").send({ ...snap, attribution: ATTRIBUTION, source: DEFAULT_SOURCE });
+  }
+  const date = beijingDate(new Date(snap.fetchedAt));
+  return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({
+    ok: true,
+    platform: "douyin",
+    fetchedAt: snap.fetchedAt,
+    sourceUrl: snap.sourceUrl,
+    date,
+    suggestion: snap.data.suggestion.map(douyinUnranked),
+    topics: snap.data.topics.map((card) => ({ name: card.name, series: card.series.map(douyinUnranked) })),
     attribution: ATTRIBUTION,
     source: DEFAULT_SOURCE,
   });

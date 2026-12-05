@@ -1,7 +1,8 @@
 // Charts module: parse published JSON, cache, HTTP 200 on success/empty/error,
 // nav labels and wiring, and no live network during tests.
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, afterEach, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -32,7 +33,7 @@ import {
 } from "../backend/client.ts";
 import { formatDelta, formatHeat, ATTRIBUTION, EDITION_ATTRIBUTION } from "../backend/format.ts";
 import { editionPublicDir, editionStatus } from "../backend/edition.ts";
-import { buildDouyinSnapshot, clearDouyinCache, matchDramaTitle, normalizeDramaTitle, officialDouyinShareUrl, setDouyinGetter } from "../backend/douyin.ts";
+import { buildDouyinSnapshot, clearDouyinCache, matchDramaTitle, normalizeDramaTitle, officialDouyinShareUrl, readDouyinStore, setDouyinGetter } from "../backend/douyin.ts";
 
 const fixtures = fileURLToPath(new URL("../fixtures/", import.meta.url));
 const read = (name: string) => readFileSync(path.join(fixtures, name), "utf8");
@@ -479,6 +480,11 @@ test("douyin guest snapshot keeps 7 hot and 4 new rows and does not invent missi
   const suggested = snap.library.find((item) => item.id === "7375018603420878859");
   assert.equal(suggested?.hot_value, null);
   assert.equal(suggested?.topics.includes("六月好剧安利"), true);
+  assert.deepEqual(snap.suggestion.map((item) => item.id), ["7375018603420878859", "7355027637057620009"]);
+  assert.equal(snap.suggestion[0]?.hot_value, null);
+  assert.equal(snap.suggestion[0]?.hot_rank, null);
+  assert.equal(snap.topics[0]?.name, "六月好剧安利");
+  assert.deepEqual(snap.topics[0]?.series.map((item) => item.id), ["7375018603420878859", "7367693379716515850"]);
   assert.equal(normalizeDramaTitle("短剧 · 金猪玉叶"), "金猪玉叶");
   assert.equal(normalizeDramaTitle("《昭世录》"), "昭世录");
   assert.equal(matchDramaTitle("短剧 · 金猪玉叶", [{ id: "hg", title: "金猪玉叶" }])?.id, "hg");
@@ -488,6 +494,121 @@ test("douyin guest snapshot keeps 7 hot and 4 new rows and does not invent missi
   ]), null);
   assert.equal(officialDouyinShareUrl("7447840066937817128", "https://example.com/share/7447840066937817128"), null);
   assert.equal(snap.library.some((item) => item.cover?.includes("douyinpic.com")), true);
+});
+
+function writeCatalog(dir: string, catalog: unknown) {
+  writeFileSync(path.join(dir, "catalog.json"), JSON.stringify(catalog));
+}
+
+test("douyin store keeps official suggestion and topic order and does not infer either list", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "douyin-boards-"));
+  try {
+    const series = (id: string, title: string, extra: Record<string, unknown> = {}) => ({
+      id, title, cover: null, synopsis: null, account: null, episodes: null, tags: [], play_vv: null, collect_vv: null, hot_value: null, share_url: null, hot_rank: null, new_rank: null, topics: [], ...extra,
+    });
+    writeCatalog(dir, {
+      updated_at: "2026-12-05T14:00:00+08:00",
+      source: "https://api.amemv.com/aweme/v1/series/billboard/",
+      suggestion: ["7355027637057620009", "7375018603420878859"],
+      topics: [
+        { name: "六月好剧安利", series: ["7375018603420878859", "7367693379716515850"] },
+        { name: "热烈浪漫夏日剧场", series: ["7375018603420878859", "7355027637057620009"] },
+      ],
+      series: {
+        "7447840066937817100": series("7447840066937817100", "热门", { hot_rank: 1, hot_value: 10, play_vv: 100 }),
+        "7375018603420878859": series("7375018603420878859", "短剧 · 金猪玉叶", { topics: ["六月好剧安利", "热烈浪漫夏日剧场"], play_vv: 20 }),
+        "7355027637057620009": series("7355027637057620009", "短剧 · 你是我的蓄谋已久", { topics: ["热烈浪漫夏日剧场"] }),
+        "7367693379716515850": series("7367693379716515850", "短剧 · 重启灿烂人生", { topics: ["六月好剧安利"] }),
+      },
+    });
+    const loaded = readDouyinStore(dir);
+    assert.equal(loaded?.ok, true);
+    if (!loaded?.ok) return;
+    assert.deepEqual(loaded.data.suggestion.map((item) => item.id), ["7355027637057620009", "7375018603420878859"]);
+    assert.equal(loaded.data.suggestion.some((item) => item.id === "7447840066937817100"), false);
+    assert.deepEqual(loaded.data.topics.map((card) => card.name), ["六月好剧安利", "热烈浪漫夏日剧场"]);
+    assert.deepEqual(loaded.data.topics[0]?.series.map((item) => item.id), ["7375018603420878859", "7367693379716515850"]);
+    assert.deepEqual(loaded.data.topics[1]?.series.map((item) => item.id), ["7375018603420878859", "7355027637057620009"]);
+    assert.equal(loaded.data.hot[0]?.id, "7447840066937817100");
+
+    const snapDir = path.join(dir, "snapshots");
+    mkdirSync(snapDir);
+    const older = { suggestion: [{ series_id: "7367693379716515850", title: "短剧 · 重启灿烂人生" }], topics: [{ name: "旧专题", series: [{ series_id: "7367693379716515850", title: "短剧 · 重启灿烂人生" }] }] };
+    const newer = { suggestion: [{ series_id: "7355027637057620009", title: "短剧 · 你是我的蓄谋已久" }, { series_id: "7375018603420878859", title: "短剧 · 金猪玉叶" }], topics: [{ name: "新专题", series: [{ series_id: "7375018603420878859", title: "短剧 · 金猪玉叶" }] }] };
+    writeFileSync(path.join(snapDir, "20261205T090000+0800.json"), JSON.stringify(older));
+    writeFileSync(path.join(snapDir, "20261205T140000+0800.json"), JSON.stringify(newer));
+    writeFileSync(path.join(snapDir, "notes.json"), JSON.stringify({ suggestion: ["7447840066937817100"] }));
+    const catalog = JSON.parse(readFileSync(path.join(dir, "catalog.json"), "utf8")) as { suggestion?: unknown; topics?: unknown };
+    delete catalog.suggestion;
+    delete catalog.topics;
+    writeCatalog(dir, catalog);
+    const fallback = readDouyinStore(dir);
+    assert.equal(fallback?.ok, true);
+    if (!fallback?.ok) return;
+    assert.deepEqual(fallback.data.suggestion.map((item) => item.id), ["7355027637057620009", "7375018603420878859"]);
+    assert.deepEqual(fallback.data.topics.map((card) => card.name), ["新专题"]);
+
+    const bareDir = mkdtempSync(path.join(tmpdir(), "douyin-boards-bare-"));
+    try {
+      writeCatalog(bareDir, {
+        updated_at: "2026-12-05T14:00:00+08:00",
+        series: {
+          "7447840066937817100": series("7447840066937817100", "热门", { hot_rank: 1 }),
+          "7375018603420878859": series("7375018603420878859", "短剧 · 金猪玉叶", { topics: ["六月好剧安利"] }),
+        },
+      });
+      const bare = readDouyinStore(bareDir);
+      assert.equal(bare?.ok, true);
+      if (!bare?.ok) return;
+      assert.deepEqual(bare.data.suggestion, []);
+      assert.deepEqual(bare.data.topics, []);
+    } finally {
+      rmSync(bareDir, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("douyin boards endpoint returns suggestion and topic order without ranks", async () => {
+  const series = (id: string, name: string) => ({
+    series_id: id,
+    series_name: name,
+    stats: { play_vv: 1200, collect_vv: 12, total_episode: 8 },
+    share_info: { share_url: `https://www.iesdouyin.com/share/playlet/detail/${id}/?object_id=${id}` },
+  });
+  const bodies: Record<string, unknown> = {
+    hot: { status_code: 0, series_infos: [series("7447840066937817100", "热门")] },
+    new: { status_code: 0, series_infos: [series("7466367683592718300", "最新")] },
+    suggestion: { status_code: 0, series_infos: [series("7355027637057620009", "短剧 · 你是我的蓄谋已久"), series("7375018603420878859", "短剧 · 金猪玉叶")] },
+    topic: { status_code: 0, series_topic_cards: [
+      { topic_name: "六月好剧安利", series_infos: [series("7375018603420878859", "短剧 · 金猪玉叶")] },
+      { topic_name: "热烈浪漫夏日剧场", series_infos: [series("7355027637057620009", "短剧 · 你是我的蓄谋已久"), series("7375018603420878859", "短剧 · 金猪玉叶")] },
+    ] },
+  };
+  setDouyinGetter(async (url) => {
+    const key = url.includes("suggestion") ? "suggestion" : url.includes("topic/cards") ? "topic" : url.includes("billboard_type=2") ? "new" : "hot";
+    return { status: 200, body: JSON.stringify(bodies[key]) };
+  });
+  clearDouyinCache();
+  const body = (await get("/api/drama-boards/douyin/boards")).json();
+  assert.equal(body.ok, true);
+  assert.equal(body.platform, "douyin");
+  assert.deepEqual(body.suggestion.map((row: { id: string }) => row.id), ["7355027637057620009", "7375018603420878859"]);
+  assert.equal(body.suggestion[0].rank, undefined);
+  assert.equal(body.suggestion[0].heat, null);
+  assert.deepEqual(body.topics.map((card: { name: string }) => card.name), ["六月好剧安利", "热烈浪漫夏日剧场"]);
+  assert.deepEqual(body.topics[1].series.map((row: { id: string }) => row.id), ["7355027637057620009", "7375018603420878859"]);
+  const issue = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../web/journal-issue.tsx"), "utf8");
+  const boards = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../web/douyin-journal.tsx"), "utf8");
+  const reader = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../web/journal-reader.tsx"), "utf8");
+  assert.match(issue, /latestIssue\(issues, "day"\)/);
+  assert.match(issue, /latestIssue\(data\.issues, "day"\)/);
+  assert.match(boards, /推荐榜/);
+  assert.match(boards, /专题榜/);
+  assert.match(boards, /\/boards\/dramas\//);
+  assert.doesNotMatch(boards, /dj-rank-number/);
+  assert.doesNotMatch(reader, /推荐榜|专题榜/);
 });
 
 test("structure page source presents Chinese metrics and cards, not a raw lifecycle dump", () => {

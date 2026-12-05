@@ -138,6 +138,61 @@ class DouyinUpdateTest(unittest.TestCase):
             self.assertIsNone(catalog["series"][sid]["hot_rank"])
             self.assertEqual(len(history["series"][sid]), 2)
 
+    def test_suggestion_and_topics_keep_official_order(self):
+        hot, newest, suggestion, topics = payloads()
+        later_suggestion = {
+            "status_code": 0,
+            "series_infos": [
+                series("7367693379716515850", "短剧 · 重启灿烂人生"),
+                series("7375018603420878859", "短剧 · 金猪玉叶"),
+            ],
+        }
+        later_topics = {
+            "status_code": 0,
+            "series_topic_cards": [{
+                "topic_name": "热烈浪漫夏日剧场",
+                "series_infos": [
+                    series("7355027637057620009", "短剧 · 你是我的蓄谋已久"),
+                    series("7375018603420878859", "短剧 · 金猪玉叶"),
+                ],
+            }],
+        }
+
+        def fetch(url, suggestion_body, topics_body):
+            if "billboard_type=1" in url:
+                return hot
+            if "billboard_type=2" in url:
+                return newest
+            if "suggestion" in url:
+                return suggestion_body
+            if "topic/cards" in url:
+                return topics_body
+            raise AssertionError(url)
+
+        first_at = datetime(2026, 12, 5, 9, 0, tzinfo=BEIJING)
+        second_at = datetime(2026, 12, 5, 14, 0, tzinfo=BEIJING)
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+            mod.run(lambda url: fetch(url, suggestion, topics), dest, first_at)
+            catalog = json.loads((dest / "catalog.json").read_text())
+            self.assertEqual(catalog["suggestion"], ["7375018603420878859", "7355027637057620009"])
+            self.assertEqual(catalog["topics"], [{
+                "name": "六月好剧安利",
+                "series": ["7375018603420878859", "7367693379716515850"],
+            }])
+            self.assertNotIn(hot["series_infos"][0]["series_id"], catalog["suggestion"])
+            snap = json.loads(next((dest / "snapshots").glob("*.json")).read_text())
+            self.assertEqual([row["series_id"] for row in snap["suggestion"]], catalog["suggestion"])
+            self.assertNotIn("rank", snap["suggestion"][0])
+            self.assertEqual(snap["topics"][0]["name"], "六月好剧安利")
+
+            mod.run(lambda url: fetch(url, later_suggestion, later_topics), dest, second_at)
+            catalog = json.loads((dest / "catalog.json").read_text())
+            self.assertEqual(catalog["suggestion"], ["7367693379716515850", "7375018603420878859"])
+            self.assertEqual([card["name"] for card in catalog["topics"]], ["热烈浪漫夏日剧场"])
+            self.assertEqual(catalog["topics"][0]["series"], ["7355027637057620009", "7375018603420878859"])
+            self.assertIn("六月好剧安利", catalog["series"]["7375018603420878859"]["topics"])
+
 
 if __name__ == "__main__":
     unittest.main()

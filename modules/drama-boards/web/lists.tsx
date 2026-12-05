@@ -193,10 +193,23 @@ function RankMovement({ row }: { row: BoardRow }) {
 }
 
 function RankPoster({ src, title, eager }: { src?: string | null; title: string; eager: boolean }) {
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  return src && failedSrc !== src
-    ? <img src={src} alt={`${title}的海报`} width={80} height={120} loading={eager ? "eager" : "lazy"} decoding="async" referrerPolicy="no-referrer" onError={() => setFailedSrc(src)} />
-    : <span className="dj-rank-placeholder">暂无海报</span>;
+  const [attempt, setAttempt] = useState(0);
+  // One aborted or rejected fetch (a preload restart, a slow cover host) must not
+  // stick the card on the empty placeholder while the official URL is still good.
+  if (!src || attempt > 1) return <span className="dj-rank-placeholder">暂无海报</span>;
+  return (
+    <img
+      key={attempt}
+      src={src}
+      alt={`${title}的海报`}
+      width={80}
+      height={120}
+      loading={eager ? "eager" : "lazy"}
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onError={() => setAttempt((n) => n + 1)}
+    />
+  );
 }
 
 function OfficialBoardCard({ row, eager }: { row: BoardRow; eager: boolean }) {

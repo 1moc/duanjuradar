@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { SEO_KEYWORDS, SITE } from "@aihot/site";
 import { apiGet, cachedPage, pageHeaders } from "@aihot/web/lib/api.server";
 import { pageReuse } from "@aihot/web/lib/page-reuse";
-import { breadcrumbLd, pageMeta, webPageLd } from "@aihot/web/lib/seo";
+import { breadcrumbLd, listPath, pageMeta, webPageLd } from "@aihot/web/lib/seo";
 import { PhoneBar } from "@aihot/web/components/shell/PhoneBar";
 import { IntentLink } from "@aihot/web/components/ui/IntentLink";
 import type { Screen } from "@aihot/web/components/shell/screens";
@@ -24,11 +24,15 @@ type Board = {
   date: string | null;
   prev_date: string | null;
   rows: Array<{
-    id: string; rank: number; title: string; heat?: number; delta?: number | null;
-    badge?: string | null; is_new?: boolean; tags?: string[]; days_on?: number; fav?: number; cover?: string | null; like?: number;
+    id: string; rank?: number; title: string; heat?: number | null; delta?: number | null;
+    badge?: string | null; is_new?: boolean; tags?: string[]; days_on?: number; fav?: number | null; cover?: string | null; like?: number;
     play_vv?: number | null; episodes?: number | null;
   }>;
-  list?: "hot" | "new";
+  list?: "hot" | "new" | "suggest" | "topic";
+  ranked?: boolean;
+  topic?: string | null;
+  topicIndex?: number | null;
+  topics?: Array<{ name: string; count: number; index: number }>;
   dropped: Array<{ id?: string; last_rank?: number; title: string }>;
   summary: { count: number; new_entries?: number; dropped?: number };
 };
@@ -53,7 +57,13 @@ export async function loader({ request, params }: { request: Request; params: { 
   if (queried && !params.boardId) return redirect(`/boards/lists/${encodeURIComponent(queried)}`);
   const board = params.boardId || queried || "hot";
   const list = url.searchParams.get("list") || "";
-  const data = await apiGet<Lists>(`/api/drama-boards/lists?board=${encodeURIComponent(board)}${list ? `&list=${encodeURIComponent(list)}` : ""}`, { signal: request.signal }).catch(errorPayload);
+  const topic = url.searchParams.get("topic") || "";
+  const index = url.searchParams.get("i") || "";
+  const query = new URLSearchParams({ board });
+  if (list) query.set("list", list);
+  if (list === "topic" && topic) query.set("topic", topic);
+  if (list === "topic" && !topic && index) query.set("i", index);
+  const data = await apiGet<Lists>(`/api/drama-boards/lists?${query}`, { signal: request.signal }).catch(errorPayload);
   return cachedPage(60, data);
 }
 
@@ -62,9 +72,22 @@ export function meta({ loaderData }: { loaderData?: Lists }) {
   const label = loaderData && !isFailure(loaderData) ? loaderData.board.label : "红果榜单";
   const date = loaderData && !isFailure(loaderData) ? loaderData.date : null;
   const boardId = loaderData && !isFailure(loaderData) ? loaderData.board.id : "hot";
-  const path = douyin ? "/boards/lists/douyin" : boardId === "hot" && !loaderData ? "/boards/lists" : `/boards/lists/${boardId}`;
+  const list = douyin ? loaderData.board.list ?? "hot" : null;
+  const path = douyin
+    ? listPath("/boards/lists/douyin", {
+        list: list === "hot" ? null : list,
+        topic: list === "topic" && loaderData.board.topic ? loaderData.board.topic : null,
+        i: list === "topic" && !loaderData.board.topic && loaderData.board.topicIndex != null ? loaderData.board.topicIndex : null,
+      })
+    : boardId === "hot" && !loaderData ? "/boards/lists" : `/boards/lists/${boardId}`;
   const description = douyin
-    ? `${label}来自官方「抖音短剧榜」H5 游客接口的公开快照。最热固定 7 部、最新固定 4 部。不是全平台剧库，也不是实时榜。`
+    ? list === "suggest"
+      ? `${label}来自官方「抖音短剧榜」为你推荐的公开快照，按返回顺序，不编排名。不是全平台剧库，也不是实时榜。`
+      : list === "topic"
+        ? `${label}来自官方「抖音短剧榜」专题的公开快照，专题名和剧目顺序都以接口返回为准。不是全平台剧库，也不是实时榜。`
+        : list === "new"
+          ? `${label}来自官方「抖音短剧榜」H5 游客接口的公开快照，最新固定 4 部。不是全平台剧库，也不是实时榜。`
+          : `${label}来自官方「抖音短剧榜」H5 游客接口的公开快照，最热固定 7 部。不是全平台剧库，也不是实时榜。`
     : date ? `${label}的已发布完整排名（短剧排行榜），数据日期 ${date}。不是实时排行。` : "红果短剧官方热播榜（短剧排行榜）的已发布完整排名。不是实时排行。";
   return pageMeta({
     title: `${label} · 短剧榜单`,
@@ -105,10 +128,7 @@ export default function BoardsListsPage() {
       {data.ok && <BoardDateLine date={data.board.date ?? data.date} fetchedAt={data.fetchedAt} />}
       <Subnav current={subnav} />
       {douyin ? (
-        <nav aria-label="抖音榜单" className="mt-3 flex gap-1 text-ui-caption-lg font-semibold">
-          <IntentLink to="/boards/lists/douyin" aria-current={data.board.list === "new" ? undefined : "page"} className={`rounded-tile px-2.5 py-2 ${data.board.list === "new" ? "text-ink-3 hover:bg-bg-sunk hover:text-ink" : "bg-accent-soft text-accent"}`}>最热</IntentLink>
-          <IntentLink to="/boards/lists/douyin?list=new" aria-current={data.board.list === "new" ? "page" : undefined} className={`rounded-tile px-2.5 py-2 ${data.board.list === "new" ? "bg-accent-soft text-accent" : "text-ink-3 hover:bg-bg-sunk hover:text-ink"}`}>最新</IntentLink>
-        </nav>
+        <DouyinListTabs board={data.board} />
       ) : data.ok ? (
         <Switcher
           items={data.boardIds}
@@ -119,7 +139,7 @@ export default function BoardsListsPage() {
       {isFailure(data) ? (
         <FailureState data={data} />
       ) : data.empty ? (
-        <VacantState title={`${data.board.label}这一期没有可展示的排名`} />
+        <VacantState title={data.platform === "douyin" && data.board.ranked === false ? `${data.board.label}没有可展示的剧目` : `${data.board.label}这一期没有可展示的排名`} />
       ) : data.platform === "douyin" ? (
         <DouyinListsBody data={data} />
       ) : (
@@ -155,7 +175,7 @@ function OfficialBoardCard({ row, eager }: { row: BoardRow; eager: boolean }) {
       <IntentLink to={href} className={`dj-rank-card${row.rank === 1 ? " is-lead" : ""}`}>
         <span className="dj-rank-cover">
           <RankPoster src={row.cover} title={row.title} eager={eager} />
-          <span className="dj-rank-number" aria-label={`第 ${row.rank} 名`}>{padRank(row.rank)}</span>
+          <span className="dj-rank-number" aria-label={`第 ${row.rank ?? 0} 名`}>{padRank(row.rank ?? 0)}</span>
         </span>
         <span className="dj-rank-content">
           <span className="dj-rank-meta">
@@ -186,7 +206,7 @@ function OfficialBoardTable({ rows, boardLabel }: { rows: BoardRow[]; boardLabel
         </tr></thead>
         <tbody>{rows.map((row) => (
           <tr key={row.id}>
-            <td className="dj-rank-table-value">{padRank(row.rank)}</td>
+            <td className="dj-rank-table-value">{padRank(row.rank ?? 0)}</td>
             <th scope="row"><IntentLink to={`/boards/dramas/${encodeURIComponent(row.id)}`}>{row.title}</IntentLink></th>
             <td className="dj-rank-table-value">{formatHeat(row.heat)}</td>
             <td><RankMovement row={row} /></td>
@@ -200,13 +220,13 @@ function OfficialBoardTable({ rows, boardLabel }: { rows: BoardRow[]; boardLabel
   );
 }
 
-function DouyinBoardCard({ row, eager }: { row: BoardRow; eager: boolean }) {
+function DouyinBoardCard({ row, eager, ranked }: { row: BoardRow; eager: boolean; ranked: boolean }) {
   return (
     <li>
       <IntentLink to={`/boards/dramas/${encodeURIComponent(row.id)}`} className="dj-rank-card">
         <span className="dj-rank-cover">
           <RankPoster src={row.cover} title={row.title} eager={eager} />
-          <span className="dj-rank-number" aria-label={`第 ${row.rank} 名`}>{padRank(row.rank)}</span>
+          {ranked && row.rank != null && row.rank > 0 ? <span className="dj-rank-number" aria-label={`第 ${row.rank} 名`}>{padRank(row.rank)}</span> : null}
         </span>
         <span className="dj-rank-content">
           <span className="dj-rank-meta">
@@ -225,19 +245,67 @@ function DouyinBoardCard({ row, eager }: { row: BoardRow; eager: boolean }) {
   );
 }
 
+function douyinTabClass(active: boolean) {
+  return `shrink-0 whitespace-nowrap rounded-tile px-2.5 py-2 ${active ? "bg-accent-soft text-accent" : "text-ink-3 hover:bg-bg-sunk hover:text-ink"}`;
+}
+
+function douyinTopicHref(topic: { name: string; index: number }) {
+  const params = new URLSearchParams({ list: "topic" });
+  if (topic.name) params.set("topic", topic.name);
+  else params.set("i", String(topic.index));
+  return `/boards/lists/douyin?${params.toString()}`;
+}
+
+function DouyinListTabs({ board }: { board: Board }) {
+  const kind = board.list ?? "hot";
+  const tabs = [
+    { id: "hot", label: "最热", to: "/boards/lists/douyin" },
+    { id: "new", label: "最新", to: "/boards/lists/douyin?list=new" },
+    { id: "suggest", label: "推荐", to: "/boards/lists/douyin?list=suggest" },
+    { id: "topic", label: "分类", to: "/boards/lists/douyin?list=topic" },
+  ] as const;
+  const topics = board.topics ?? [];
+  return (
+    <>
+      <nav aria-label="抖音榜单" className="mt-3 flex gap-1 overflow-x-auto text-ui-caption-lg font-semibold">
+        {tabs.map((tab) => {
+          const active = kind === tab.id;
+          return <IntentLink key={tab.id} to={tab.to} aria-current={active ? "page" : undefined} className={douyinTabClass(active)}>{tab.label}</IntentLink>;
+        })}
+      </nav>
+      {kind === "topic" && topics.length > 1 ? (
+        <nav aria-label="抖音分类" className="mt-2 flex gap-1 overflow-x-auto text-ui-caption-lg font-semibold">
+          {topics.map((topic) => {
+            const active = topic.name ? topic.name === board.topic : topic.index === board.topicIndex;
+            return (
+              <IntentLink key={`${topic.index}-${topic.name}`} to={douyinTopicHref(topic)} aria-current={active ? "page" : undefined} className={douyinTabClass(active)}>
+                {topic.name}
+              </IntentLink>
+            );
+          })}
+        </nav>
+      ) : null}
+    </>
+  );
+}
+
 function DouyinListsBody({ data }: { data: ListsOk }) {
   const rows = data.board.rows;
+  const ranked = data.board.ranked !== false && data.board.list !== "suggest" && data.board.list !== "topic";
   const [q, setQ] = useState("");
   const filtered = rows.filter((row) => `${row.title} ${(row.tags ?? []).join(" ")}`.toLowerCase().includes(q.trim().toLowerCase()));
   return (
     <section className="pt-2" aria-label={data.board.label}>
-      <div className="dj-stats"><span>本榜 {rows.length} 部</span></div>
+      <div className="dj-stats">
+        <span>本榜 {rows.length} 部</span>
+        {ranked ? null : <span>按官方返回顺序，不编排名</span>}
+      </div>
       <div className="dj-toolbar dj-ranks-toolbar">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="搜索剧名或题材" aria-label="搜索剧名或题材" />
       </div>
       {filtered.length === 0 ? <VacantState title="没有符合条件的剧目" /> : (
         <ul className="dj-rank-grid" aria-label={`${data.board.label}海报卡片`}>
-          {filtered.map((row, index) => <DouyinBoardCard key={row.id} row={row} eager={index < 4} />)}
+          {filtered.map((row, index) => <DouyinBoardCard key={row.id} row={row} eager={index < 4} ranked={ranked} />)}
         </ul>
       )}
     </section>

@@ -307,7 +307,7 @@ export default defineServerModule({
     pages: [
       "/boards 短剧榜单总览（公开快照数据，不是实时排行）",
       "/boards/lists 红果四个官方榜",
-      "/boards/lists/douyin 抖音最热榜（官方游客接口公开快照，最热 7 部）",
+      "/boards/lists/douyin 抖音最热、最新、推荐和分类（同一页；最热 7 部、最新 4 部，推荐和分类按官方顺序、不编排名）",
       "/boards/library/douyin 抖音剧库（推荐首屏与专题去重，不是全平台剧库）",
       "/boards/actors 演员榜",
       "/boards/movers 飙升与下滑",
@@ -324,6 +324,8 @@ export default defineServerModule({
     pages: [
       { ask: "红果短剧官方榜单最近一天的情况", where: "/boards" },
       { ask: "抖音最热榜现在有哪些剧", where: "/boards/lists/douyin" },
+      { ask: "抖音推荐榜现在有哪些剧", where: "/boards/lists/douyin?list=suggest" },
+      { ask: "抖音分类现在有哪些专题", where: "/boards/lists/douyin?list=topic" },
     ],
   },
 });
@@ -393,13 +395,38 @@ async function douyinLead() {
   };
 }
 
+type DouyinListKind = "hot" | "new" | "suggest" | "topic";
+
+function douyinListKind(raw: string): DouyinListKind {
+  if (raw === "new" || raw === "suggest" || raw === "topic") return raw;
+  return "hot";
+}
+
 async function replyDouyinList(req: { query: unknown }, reply: { header: (k: string, v: string) => { send: (b: unknown) => unknown }; send: (b: unknown) => unknown }) {
-  const list = String((req.query as { list?: string }).list || "") === "new" ? "new" : "hot";
+  const query = req.query as { list?: string; topic?: string; i?: string };
+  const list = douyinListKind(String(query.list || ""));
   const snap = await loadDouyinSnapshot();
   if (!snap.ok) {
     return reply.header("cache-control", "public, max-age=30").send({ ...snap, attribution: ATTRIBUTION, source: DEFAULT_SOURCE });
   }
-  const rows = list === "new" ? snap.data.newest : snap.data.hot;
+  const cards = snap.data.topics;
+  const requested = String(query.topic || "");
+  const index = Number(query.i);
+  const selected = list === "topic"
+    ? (cards.find((card) => card.name !== "" && card.name === requested)
+      ?? (Number.isInteger(index) && index >= 0 && index < cards.length ? cards[index] : undefined)
+      ?? cards[0]
+      ?? null)
+    : null;
+  const rows = list === "new" ? snap.data.newest
+    : list === "suggest" ? snap.data.suggestion
+    : list === "topic" ? (selected?.series ?? [])
+    : snap.data.hot;
+  const ranked = list === "hot" || list === "new";
+  const label = list === "new" ? "抖音最新榜"
+    : list === "suggest" ? "抖音推荐榜"
+    : list === "topic" ? (selected?.name || "抖音分类")
+    : "抖音最热榜";
   const date = beijingDate(new Date(snap.fetchedAt));
   return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({
     ok: true,
@@ -410,11 +437,15 @@ async function replyDouyinList(req: { query: unknown }, reply: { header: (k: str
     prev_date: null,
     board: {
       id: "douyin",
-      label: list === "new" ? "抖音最新榜" : "抖音最热榜",
+      label,
       list,
+      ranked,
+      topic: selected?.name ?? null,
+      topicIndex: selected == null ? null : cards.indexOf(selected),
+      topics: list === "topic" ? cards.map((card, i) => ({ name: card.name, count: card.series.length, index: i })) : [],
       date,
       prev_date: null,
-      rows: rows.map((row) => douyinPublic(row, list === "new" ? row.new_rank : row.hot_rank)),
+      rows: rows.map((row) => ranked ? douyinPublic(row, list === "new" ? row.new_rank : row.hot_rank) : douyinUnranked(row)),
       dropped: [],
       summary: { count: rows.length },
     },

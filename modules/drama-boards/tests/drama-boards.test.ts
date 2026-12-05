@@ -611,6 +611,89 @@ test("douyin boards endpoint returns suggestion and topic order without ranks", 
   assert.doesNotMatch(reader, /推荐榜|专题榜/);
 });
 
+test("douyin lists page serves hot, new, suggestion and official topics without invented ranks", async () => {
+  const series = (id: string, name: string, hot?: number) => ({
+    series_id: id,
+    series_name: name,
+    stats: { play_vv: 1200, collect_vv: 12, total_episode: 8 },
+    share_info: { share_url: `https://www.iesdouyin.com/share/playlet/detail/${id}/?object_id=${id}` },
+    ...(hot != null ? { hot_value: hot } : {}),
+  });
+  const bodies: Record<string, unknown> = {
+    hot: { status_code: 0, series_infos: [series("7447840066937817100", "热门甲", 900), series("7447840066937817101", "热门乙", 800)] },
+    new: { status_code: 0, series_infos: [series("7466367683592718300", "最新甲", 40), series("7466367683592718301", "最新乙", 30)] },
+    suggestion: { status_code: 0, series_infos: [series("7355027637057620009", "短剧 · 你是我的蓄谋已久"), series("7375018603420878859", "短剧 · 金猪玉叶")] },
+    topic: { status_code: 0, series_topic_cards: [
+      { topic_name: "六月好剧安利", series_infos: [series("7375018603420878859", "短剧 · 金猪玉叶"), series("7367693379716515850", "短剧 · 重启灿烂人生")] },
+      { topic_name: "热烈浪漫夏日剧场", series_infos: [series("7355027637057620009", "短剧 · 你是我的蓄谋已久"), series("7375018603420878859", "短剧 · 金猪玉叶")] },
+    ] },
+  };
+  setDouyinGetter(async (url) => {
+    const key = url.includes("suggestion") ? "suggestion" : url.includes("topic/cards") ? "topic" : url.includes("billboard_type=2") ? "new" : "hot";
+    return { status: 200, body: JSON.stringify(bodies[key]) };
+  });
+  clearDouyinCache();
+
+  const hot = (await get("/api/drama-boards/lists?board=douyin")).json();
+  assert.equal(hot.ok, true);
+  assert.equal(hot.board.list, "hot");
+  assert.equal(hot.board.label, "抖音最热榜");
+  assert.equal(hot.board.ranked, true);
+  assert.deepEqual(hot.board.rows.map((row: { id: string; rank: number }) => [row.id, row.rank]), [["7447840066937817100", 1], ["7447840066937817101", 2]]);
+
+  const newest = (await get("/api/drama-boards/lists?board=douyin&list=new")).json();
+  assert.equal(newest.board.list, "new");
+  assert.equal(newest.board.label, "抖音最新榜");
+  assert.deepEqual(newest.board.rows.map((row: { id: string; rank: number }) => [row.id, row.rank]), [["7466367683592718300", 1], ["7466367683592718301", 2]]);
+
+  const unknown = (await get("/api/drama-boards/lists?board=douyin&list=nope")).json();
+  assert.equal(unknown.board.list, "hot");
+  assert.equal(unknown.board.rows[0].id, "7447840066937817100");
+
+  const suggest = (await get("/api/drama-boards/lists?board=douyin&list=suggest")).json();
+  assert.equal(suggest.board.list, "suggest");
+  assert.equal(suggest.board.label, "抖音推荐榜");
+  assert.equal(suggest.board.ranked, false);
+  assert.deepEqual(suggest.board.rows.map((row: { id: string }) => row.id), ["7355027637057620009", "7375018603420878859"]);
+  assert.equal(suggest.board.rows[0].rank, undefined);
+  assert.equal(suggest.board.rows[0].heat, null);
+  assert.equal(suggest.board.rows.some((row: { id: string }) => row.id === "7447840066937817100"), false);
+
+  const first = (await get("/api/drama-boards/lists?board=douyin&list=topic")).json();
+  assert.equal(first.board.list, "topic");
+  assert.equal(first.board.topic, "六月好剧安利");
+  assert.equal(first.board.label, "六月好剧安利");
+  assert.deepEqual(first.board.topics.map((card: { name: string }) => card.name), ["六月好剧安利", "热烈浪漫夏日剧场"]);
+  assert.deepEqual(first.board.rows.map((row: { id: string }) => row.id), ["7375018603420878859", "7367693379716515850"]);
+  assert.equal(first.board.rows[0].rank, undefined);
+
+  const second = (await get("/api/drama-boards/lists?board=douyin&list=topic&topic=" + encodeURIComponent("热烈浪漫夏日剧场"))).json();
+  assert.equal(second.board.topic, "热烈浪漫夏日剧场");
+  assert.deepEqual(second.board.rows.map((row: { id: string }) => row.id), ["7355027637057620009", "7375018603420878859"]);
+  assert.equal(second.board.rows[0].rank, undefined);
+
+  const missing = (await get("/api/drama-boards/lists?board=douyin&list=topic&topic=" + encodeURIComponent("不存在的专题"))).json();
+  assert.equal(missing.board.topic, "六月好剧安利");
+  assert.deepEqual(missing.board.rows.map((row: { id: string }) => row.id), ["7375018603420878859", "7367693379716515850"]);
+
+  const dir = path.dirname(fileURLToPath(import.meta.url));
+  const lists = readFileSync(path.join(dir, "../web/lists.tsx"), "utf8");
+  const journal = readFileSync(path.join(dir, "../web/journal-issue.tsx"), "utf8");
+  assert.match(lists, /aria-label="抖音榜单"/);
+  assert.match(lists, /最热/);
+  assert.match(lists, /list=new/);
+  assert.match(lists, /最新/);
+  assert.match(lists, /list=suggest/);
+  assert.match(lists, /推荐/);
+  assert.match(lists, /list=topic/);
+  assert.match(lists, /分类/);
+  assert.match(lists, /aria-label="抖音分类"/);
+  assert.match(lists, /placeholder="搜索剧名或题材"/);
+  assert.match(lists, /ranked && row\.rank != null && row\.rank > 0/);
+  assert.doesNotMatch(lists, /六月好剧安利|热烈浪漫夏日剧场/);
+  assert.match(journal, /DouyinJournalBoards/);
+});
+
 test("structure page source presents Chinese metrics and cards, not a raw lifecycle dump", () => {
   const dir = path.dirname(fileURLToPath(import.meta.url));
   const src = readFileSync(path.join(dir, "../web/structure.tsx"), "utf8");

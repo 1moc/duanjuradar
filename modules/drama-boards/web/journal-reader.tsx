@@ -21,7 +21,7 @@ export type JournalBody = {
 };
 export type JournalIndexItem = JournalIndexEntry;
 
-export function JournalReader({ issue, issues, total, share }: { issue: JournalBody; issues: JournalIndexItem[]; total?: number; share?: ReactNode }) {
+export function JournalReader({ issue, issues, total, share, afterArticle }: { issue: JournalBody; issues: JournalIndexItem[]; total?: number; share?: ReactNode; afterArticle?: ReactNode }) {
   const kind = issue.kind || "day";
   const same = issues.filter((i) => i.kind === kind);
   const label = EDITION_LABEL[kind] ?? "期刊";
@@ -173,6 +173,7 @@ export function JournalReader({ issue, issues, total, share }: { issue: JournalB
           </section>
         )}
       </div>
+      {afterArticle}
       <div id="archive" className={day ? "mt-8" : "mt-8 side:hidden"}>
         <h2 className="text-ui-body font-bold text-ink">{label}归档</h2>
         <p className="text-ui-caption text-ink-4 mb-2">共 {same.length} 期，按自然周期倒序排列</p>

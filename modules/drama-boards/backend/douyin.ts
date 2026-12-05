@@ -4,7 +4,7 @@
 // billboard_type distinguishes the lists. A bare `type` query is ignored by the guest API and would
 // return the hot list for both calls, so the server sends billboard_type and still caps the result
 // at 7 hottest and 4 newest.
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { REPO_ROOT } from "@aihot/backend/config";
 import { guardedFetch, requireOk } from "@aihot/backend/lib/http-fetch";
@@ -53,10 +53,19 @@ export type DouyinPoint = {
   new_rank?: number;
 };
 
+export type DouyinTopicBoard = {
+  name: string;
+  series: DouyinSeries[];
+};
+
 export type DouyinSnapshot = {
   hot: DouyinSeries[];
   newest: DouyinSeries[];
   library: DouyinSeries[];
+  /** Official suggestion order. Empty when that list was not in the snapshot. */
+  suggestion: DouyinSeries[];
+  /** Official topic cards, in response order. Names come from the payload. */
+  topics: DouyinTopicBoard[];
 };
 
 export type DouyinLoad =
@@ -273,7 +282,7 @@ export function buildDouyinSnapshot(parts: {
   for (const row of newest) put(row);
   for (const row of suggestion) put(row);
   for (const card of topics) for (const row of card.series) put(row, card.name || undefined);
-  return { hot, newest, library: [...library.values()] };
+  return { hot, newest, library: [...library.values()], suggestion, topics };
 }
 
 async function defaultGet(url: string): Promise<{ status: number; body: string }> {
@@ -362,12 +371,99 @@ export function readDouyinStore(dir: string): DouyinLoad | null {
   }
   const hot = library.filter((item) => item.hot_rank != null).sort((a, b) => (a.hot_rank ?? 0) - (b.hot_rank ?? 0)).slice(0, 7);
   const newest = library.filter((item) => item.new_rank != null).sort((a, b) => (a.new_rank ?? 0) - (b.new_rank ?? 0)).slice(0, 4);
+  const byId = new Map(library.map((item) => [item.id, item]));
+  const boards = currentBoards(catalog, dir, byId);
   const updated = asStr(catalog.updated_at) ?? fetchedAt;
   return {
     ok: true,
     fetchedAt: updated,
     sourceUrl: asStr(catalog.source) ?? DOUYIN_SOURCE_URL,
-    data: { hot, newest, library },
+    data: { hot, newest, library, suggestion: boards.suggestion, topics: boards.topics },
+  };
+}
+
+const SNAPSHOT_NAME = /^\d{8}T\d{6}[+-]\d{4}\.json$/;
+
+function seriesFromRef(item: unknown, byId: Map<string, DouyinSeries>): DouyinSeries | null {
+  const row = asRecord(item);
+  const id = typeof item === "string" ? seriesId(item) : seriesId(row?.series_id);
+  if (!id) return null;
+  const known = byId.get(id);
+  if (known) return known;
+  const title = row ? asStr(row.title) : null;
+  if (!title) return null;
+  return {
+    id,
+    title,
+    cover: null,
+    synopsis: null,
+    account: null,
+    episodes: null,
+    tags: [],
+    play_vv: numOrNull(row?.play_vv),
+    collect_vv: numOrNull(row?.collect_vv),
+    hot_value: numOrNull(row?.hot_value),
+    share_url: null,
+    hot_rank: null,
+    new_rank: null,
+    topics: [],
+  };
+}
+
+function orderedFrom(raw: unknown, byId: Map<string, DouyinSeries>): DouyinSeries[] {
+  if (!Array.isArray(raw)) return [];
+  const out: DouyinSeries[] = [];
+  for (const item of raw) {
+    const series = seriesFromRef(item, byId);
+    if (series) out.push(series);
+  }
+  return out;
+}
+
+function topicsFrom(raw: unknown, byId: Map<string, DouyinSeries>): DouyinTopicBoard[] {
+  if (!Array.isArray(raw)) return [];
+  const out: DouyinTopicBoard[] = [];
+  for (const item of raw) {
+    const row = asRecord(item);
+    if (!row) continue;
+    const name = asStr(row.name) ?? asStr(row.topic_name) ?? "";
+    const seriesRaw = row.series ?? row.series_infos;
+    if (!Array.isArray(seriesRaw)) continue;
+    out.push({ name, series: orderedFrom(seriesRaw, byId) });
+  }
+  return out;
+}
+
+/** Newest immutable snapshot, used when an older catalog has no current lists. */
+function latestSnapshotBoards(dir: string, byId: Map<string, DouyinSeries>): { suggestion: DouyinSeries[]; topics: DouyinTopicBoard[] } | null {
+  const snapDir = path.join(dir, "snapshots");
+  if (!existsSync(snapDir)) return null;
+  let newest: string | null = null;
+  for (const name of readdirSync(snapDir)) {
+    if (!SNAPSHOT_NAME.test(name)) continue;
+    if (newest == null || name > newest) newest = name;
+  }
+  if (!newest) return null;
+  try {
+    const data = asRecord(JSON.parse(readFileSync(path.join(snapDir, newest), "utf8")) as unknown);
+    if (!data) return null;
+    return { suggestion: orderedFrom(data.suggestion, byId), topics: topicsFrom(data.topics, byId) };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Suggestion order and topic cards are the lists the guest job stored.
+ * Missing keys fall back to the newest snapshot. They are never rebuilt by subtracting hot or new.
+ */
+function currentBoards(catalog: Record<string, unknown>, dir: string, byId: Map<string, DouyinSeries>): { suggestion: DouyinSeries[]; topics: DouyinTopicBoard[] } {
+  const hasSuggestion = Array.isArray(catalog.suggestion);
+  const hasTopics = Array.isArray(catalog.topics);
+  const snap = hasSuggestion && hasTopics ? null : latestSnapshotBoards(dir, byId);
+  return {
+    suggestion: hasSuggestion ? orderedFrom(catalog.suggestion, byId) : (snap?.suggestion ?? []),
+    topics: hasTopics ? topicsFrom(catalog.topics, byId) : (snap?.topics ?? []),
   };
 }
 

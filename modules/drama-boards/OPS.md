@@ -22,3 +22,4 @@
 时区 Asia/Shanghai，每天 09:00、14:00、20:00。日志：`/opt/duanjuradar/var/douyin-update/`。
 只请求官方游客接口 `/aweme/v1/series/` 的 billboard、suggestion 首屏、topic/cards。
 快照写在 `apps/web/public/boards-app/data/douyin/`（`snapshots/`、`catalog.json`、`history.json`），不改红果数据目录。
+`catalog.json` 另存当前推荐顺序（`suggestion`）和专题榜（`topics`：官方名称与剧目 id 顺序）。这两份名单每次任务整表替换，不从最热、最新或其他名单倒推。

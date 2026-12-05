@@ -7,8 +7,10 @@ suggestion (first page), topic/cards. No cookies, no X-Bogus / a_bogus / msToken
 no watched/list, no novelcatch, no open platform, no extra pages.
 
 New series ids are added to the Douyin catalog. Existing series keep fields the
-latest response did not include. Each run writes an immutable timestamped
-snapshot and appends one observation per series that actually appeared.
+latest response did not include. The catalog also stores the current suggestion
+ids and topic cards in official order; each run replaces those two lists.
+Each run writes an immutable timestamped snapshot and appends one observation
+per series that actually appeared.
 """
 from __future__ import annotations
 
@@ -323,9 +325,15 @@ def apply_observation(catalog: dict, history: dict, observation: dict, fetched_a
         if sid not in new_ids:
             merged["new_rank"] = None
 
+    # Current lists replace the previous run. Series.topics stays a record of names seen before.
     catalog_out = {
         "updated_at": fetched_at,
         "source": SOURCE,
+        "suggestion": [row["id"] for row in observation["suggestion"]],
+        "topics": [
+            {"name": card.get("name") or "", "series": [row["id"] for row in card["series"]]}
+            for card in observation["topics"]
+        ],
         "series": series,
     }
     history_out = {"series": points}

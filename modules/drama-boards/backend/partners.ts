@@ -54,6 +54,12 @@ export type HemaCatalog = {
   books: Record<string, HemaBook>;
 };
 
+export type XifanPoint = {
+  at: string;
+  bingeWatchNumber?: number;
+  playViewText?: string;
+};
+
 export type XifanEpisode = {
   index: number;
   title: string;
@@ -81,6 +87,11 @@ export type XifanShow = {
   /** Official per-drama page only. Empty when the source has none. */
   jumpUrl: string | null;
   episodes?: XifanEpisode[];
+  /**
+   * Observations from updater runs. Only values the source actually returned.
+   * Missing metrics are omitted, never stored as 0, and past dates are not backfilled.
+   */
+  points?: XifanPoint[];
 };
 
 export type XifanGenre = { categoryId: number; name: string; version: number };
@@ -754,6 +765,15 @@ export function xifanDramaPayload(catalog: XifanCatalog, show: XifanShow) {
     .map((other) => ({ id: xifanPublicId(other.source, other.duanjuId), title: other.title, reason: "tag" as const, poster: other.cover }));
   const watch = officialXifanWatchUrl(show.jumpUrl);
   const status = xifanStatusLabel(show.updateStatus);
+  const storedBinge = (show.points ?? []).filter((point) => point.bingeWatchNumber != null && point.at);
+  const points = storedBinge.length
+    ? storedBinge.map((point) => ({
+      date: storedBinge.length > 1 ? point.at : point.at.slice(0, 10),
+      binge: point.bingeWatchNumber,
+    }))
+    : show.bingeWatchNumber != null
+      ? [{ date: catalog.fetchedAt.slice(0, 10), binge: show.bingeWatchNumber }]
+      : [];
   return {
     id,
     title: show.title,
@@ -771,7 +791,7 @@ export function xifanDramaPayload(catalog: XifanCatalog, show: XifanShow) {
     ranks: {},
     metrics: { heat: null, fav: null, like: null, rating: null },
     latest: {},
-    points: show.bingeWatchNumber != null ? [{ date: catalog.fetchedAt.slice(0, 10), binge: show.bingeWatchNumber }] : [],
+    points,
     credits: show.actors.map((name, index) => ({ id: `xifan-credit-${index}`, name, role: null, portrait: null })),
     related,
     platform: "xifan" as const,

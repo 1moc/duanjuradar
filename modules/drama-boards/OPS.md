@@ -23,3 +23,10 @@
 只请求官方游客接口 `/aweme/v1/series/` 的 billboard、suggestion 首屏、topic/cards。
 快照写在 `apps/web/public/boards-app/data/douyin/`（`snapshots/`、`catalog.json`、`history.json`），不改红果数据目录。
 `catalog.json` 另存当前推荐顺序（`suggestion`）和专题榜（`topics`：官方名称与剧目 id 顺序）。这两份名单每次任务整表替换，不从最热、最新或其他名单倒推。
+
+河马和西饭目录是第三条任务，不并进上面的窗口，也不共用 `daily-update.lock` 或 `douyin-update.lock`。
+入口：`modules/drama-boards/scripts/partners_update.sh`。
+示例 crontab：`modules/drama-boards/scripts/crontab.partners.example`（建议单独的 `/etc/cron.d/duanjuradar-partners`）。
+时区 Asia/Shanghai，每天 11:00、22:00。日志：`/opt/duanjuradar/var/partners-update/`。锁：`partners-update.lock`。
+河马只读 kuaikaw.cn 的公开页（首页栏目、`/browse/0/{page}` 翻到空页、`/drama/{bookId}`）。西饭只读 `xifan-api-cn.youlishipin.com` 的 `version=2001001` 游客 JSON（题材一次，聚合列表按 `hasMore` 和下一页 `offset` 翻完，详情同时带 `source` 和 `duanjuId`），官网链接只核对 `https://www.youlishipin.com/`。
+快照写在 `apps/web/public/boards-app/data/hema/` 和 `data/xifan/`（`catalog.json`、`snapshots/`），回执在 `data/partners-receipt.json`。不改红果或抖音目录。某一页失败就留下那一页对应的上一份名单，不整库清空。

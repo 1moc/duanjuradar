@@ -416,12 +416,13 @@ export default function DramaDetailPage() {
 }
 
 function PartnerTrend({ data }: { data: Drama }) {
-  const binge = data.points.find((point) => point.binge != null && point.date);
+  const bingePoints = data.points.filter((point) => point.binge != null && point.date);
+  const binge = bingePoints.at(-1);
   const likes = (data.chapters ?? []).filter((chapter) => chapter.likeNum != null);
   return (
     <>
       <div className="dj-brandline dj-sect dc-trend-head"><h2>历史趋势</h2></div>
-      <p className="dc-trend-note">目前只有这一期快照。历史从采集之后开始，这里不补过去的点。</p>
+      <p className="dc-trend-note">{bingePoints.length > 1 ? "历史从采集之后开始，这里不补过去的点。" : "目前只有这一期快照。历史从采集之后开始，这里不补过去的点。"}</p>
       {binge?.date ? (
         <div className="dc-trend-single">
           <strong>{binge.binge!.toLocaleString("zh-CN")}</strong>
@@ -436,6 +437,16 @@ function PartnerTrend({ data }: { data: Drama }) {
           {snapshotDateOf(data) ? <time dateTime={snapshotDateOf(data)!}>{trendTick(snapshotDateOf(data)!)}</time> : null}
         </div>
       )}
+      {bingePoints.length > 1 ? (
+        <ol className="mt-3 space-y-1 text-ui-caption text-ink-3">
+          {bingePoints.map((point, index) => (
+            <li key={`${point.date}-${index}`} className="flex justify-between gap-3">
+              <time dateTime={point.date}>{trendTick(point.date!)}</time>
+              <span>追剧 {point.binge!.toLocaleString("zh-CN")}</span>
+            </li>
+          ))}
+        </ol>
+      ) : null}
       {likes.length >= 2 ? <EpisodeLikeChart chapters={likes} /> : null}
     </>
   );

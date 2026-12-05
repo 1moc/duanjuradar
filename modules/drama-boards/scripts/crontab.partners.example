@@ -1,0 +1,17 @@
+# 河马、西饭短剧目录（独立于红果日更，也独立于抖音快照）
+# 不要写进 /etc/cron.d/duanjuradar-boards，也不要写进 /etc/cron.d/duanjuradar-douyin。
+# 建议单独安装为 /etc/cron.d/duanjuradar-partners
+# 时区 Asia/Shanghai：每天 11:00、22:00。
+# 日志 /opt/duanjuradar/var/partners-update/cron.log
+# 锁 partners-update.lock。不使用 daily-update.lock，也不使用 douyin-update.lock。
+# 成功时写入：
+#   apps/web/public/boards-app/data/hema/catalog.json
+#   apps/web/public/boards-app/data/hema/snapshots/<北京时间戳>.json
+#   apps/web/public/boards-app/data/xifan/catalog.json
+#   apps/web/public/boards-app/data/xifan/snapshots/<北京时间戳>.json
+#   apps/web/public/boards-app/data/partners-receipt.json
+# 回执里有 fetchedAt（Asia/Shanghai）、updated、ingested 和 errors。
+# 某一页或某一个平台失败时，只保留那一部分的上一份数据，另一边照常写入。
+SHELL=/bin/bash
+CRON_TZ=Asia/Shanghai
+0 11,22 * * * DUANJU_RADAR_ROOT=/opt/duanjuradar /opt/duanjuradar/modules/drama-boards/scripts/partners_update.sh >> /opt/duanjuradar/var/partners-update/cron.log 2>&1

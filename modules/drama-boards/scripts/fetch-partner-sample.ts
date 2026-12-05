@@ -2,6 +2,7 @@
 // Writes gitignored catalogs under apps/web/public/boards-app/data/{hema,xifan}.
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { beijingIso } from "@aihot/contracts/time";
 import { REPO_ROOT } from "@aihot/backend/config";
 import { EDITION_PUBLIC_DIR } from "../edition-status.ts";
 import {
@@ -30,7 +31,7 @@ function nextData(html: string): unknown {
 }
 
 async function main() {
-  const fetchedAt = new Date().toLocaleString("sv-SE", { timeZone: "Asia/Shanghai" }).replace(" ", "T") + "+08:00";
+  const fetchedAt = beijingIso(new Date());
   const hemaHeaders = { referer: "https://www.kuaikaw.cn/", origin: "https://www.kuaikaw.cn" };
   const home = nextData(await getText("https://www.kuaikaw.cn/", hemaHeaders));
   const hema = catalogFromHemaHome(home, fetchedAt);

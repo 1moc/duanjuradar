@@ -27,6 +27,7 @@ const ALLOWED = new Set([
   "/privacy", "/terms", "/daily", "/weekly", "/monthly", "/boards", "/stats",
   "/boards/lists", "/boards/actors", "/boards/movers", "/boards/potential",
   "/boards/tags", "/boards/structure", "/boards/library", "/boards/library/douyin",
+  "/boards/library/hema", "/boards/library/xifan",
   "/boards/journal", "/boards/journal/archive",
   "/boards/downloads", "/boards/about",
 ]);

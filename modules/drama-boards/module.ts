@@ -22,6 +22,8 @@ export default defineModule({
         { path: "boards/structure", file: "web/structure.tsx" },
         { path: "boards/library", file: "web/library.tsx", id: "boards-library" },
         { path: "boards/library/douyin", file: "web/library.tsx", id: "boards-library-douyin" },
+        { path: "boards/library/hema", file: "web/library.tsx", id: "boards-library-hema" },
+        { path: "boards/library/xifan", file: "web/library.tsx", id: "boards-library-xifan" },
         { path: "boards/journal", file: "web/journal.tsx" },
         { path: "boards/journal/archive", file: "web/journal-archive.tsx", id: "boards-journal-archive" },
         { path: "boards/journal/:slug", file: "web/journal-issue.tsx" },

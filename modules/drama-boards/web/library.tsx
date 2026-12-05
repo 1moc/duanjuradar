@@ -7,6 +7,7 @@ import { breadcrumbLd, pageMeta, webPageLd } from "@aihot/web/lib/seo";
 import { PhoneBar } from "@aihot/web/components/shell/PhoneBar";
 import { IntentLink } from "@aihot/web/components/ui/IntentLink";
 import type { Screen } from "@aihot/web/components/shell/screens";
+import { LIBRARY_PLATFORMS } from "../nav.ts";
 import { DataNote, FailureState, VacantState, errorPayload, isFailure, type Failure } from "./ui.tsx";
 import { formatHeat } from "./format.ts";
 import "./catalog-edition.css";
@@ -15,16 +16,32 @@ export const handle: Screen = { tab: "/boards", name: "短剧库" };
 export { pageHeaders as headers };
 export const { clientLoader, shouldRevalidate } = pageReuse<typeof loader>();
 
-type Item = { id: string; title: string; tags: string[]; last_seen?: string; heat?: number; cover?: string | null; play_vv?: number | null };
-type LibraryOk = { ok: true; platform?: "douyin"; q: string; page: number; pages: number; total: number; items: Item[] };
+type Platform = "hongguo" | "douyin" | "hema" | "xifan";
+type Item = {
+  id: string; title: string; tags: string[]; last_seen?: string; heat?: number; cover?: string | null; play_vv?: number | null;
+  follow?: string | null; heatText?: string | null; binge?: number | null; provider?: string | null; externalId?: string | null; episodes?: number | null;
+};
+type LibraryOk = {
+  ok: true; platform?: Platform; q: string; page: number; pages: number; total: number; items: Item[];
+  category?: string; categories?: Array<{ name: string; count: number }>;
+};
 type Library = LibraryOk | Failure;
+
+function platformFromPath(pathname: string): Platform {
+  const path = pathname.replace(/\/+$/, "");
+  if (path.endsWith("/library/douyin")) return "douyin";
+  if (path.endsWith("/library/hema")) return "hema";
+  if (path.endsWith("/library/xifan")) return "xifan";
+  return "hongguo";
+}
 
 export async function loader({ request }: { request: Request }) {
   const url = new URL(request.url);
   const q = url.searchParams.get("q") || "";
   const page = url.searchParams.get("page") || "1";
-  const platform = pagePathname(request).replace(/\/+$/, "").endsWith("/douyin") ? "douyin" : "hongguo";
-  const data = await apiGet<Library>(`/api/drama-boards/library?platform=${platform}&q=${encodeURIComponent(q)}&page=${encodeURIComponent(page)}`, { signal: request.signal }).catch(errorPayload);
+  const cat = url.searchParams.get("cat") || "";
+  const platform = platformFromPath(pagePathname(request));
+  const data = await apiGet<Library>(`/api/drama-boards/library?platform=${platform}&q=${encodeURIComponent(q)}&cat=${encodeURIComponent(cat)}&page=${encodeURIComponent(page)}`, { signal: request.signal }).catch(errorPayload);
   return cachedPage(60, data);
 }
 
@@ -42,15 +59,16 @@ export function meta({ loaderData }: { loaderData?: Library }) {
   });
 }
 
-function libraryBase(douyin: boolean) {
-  return douyin ? "/boards/library/douyin" : "/boards/library";
+function libraryBase(platform: Platform) {
+  return LIBRARY_PLATFORMS.find((item) => item.id === platform)?.to ?? "/boards/library";
 }
 
-function libraryHref(q: string, page = 1, douyin = false) {
+function libraryHref(platform: Platform, q: string, page = 1, cat = "") {
   const query = new URLSearchParams();
+  if (cat) query.set("cat", cat);
   if (q) query.set("q", q);
   if (page > 1) query.set("page", String(page));
-  const base = libraryBase(douyin);
+  const base = libraryBase(platform);
   return `${base}${query.size ? `?${query}` : ""}`;
 }
 
@@ -73,7 +91,12 @@ function CatalogPoster({ item, index }: { item: Item; index: number }) {
         </div>
         <div className="dc-cover-copy">
           <h3>{item.title}</h3>
-          <div>{item.play_vv != null ? <span>播放 <strong>{formatHeat(item.play_vv)}</strong></span> : <span>热度 <strong>{formatHeat(item.heat)}</strong></span>}{item.last_seen ? <time dateTime={item.last_seen}>{item.last_seen.slice(5)}</time> : null}</div>
+          <div>
+            {item.play_vv != null ? <span>播放 <strong>{formatHeat(item.play_vv)}</strong></span> : item.follow ? <span>关注 <strong>{item.follow}</strong></span> : item.heatText ? <span>热度 <strong>{item.heatText}</strong></span> : item.heat != null ? <span>热度 <strong>{formatHeat(item.heat)}</strong></span> : null}
+            {item.binge != null ? <span>追剧 <strong>{item.binge.toLocaleString("zh-CN")}</strong></span> : null}
+            {item.provider ? <span>{item.provider} · {item.externalId}</span> : null}
+            {item.last_seen ? <time dateTime={item.last_seen}>{item.last_seen.slice(5)}</time> : null}
+          </div>
         </div>
       </IntentLink>
     </li>
@@ -83,10 +106,14 @@ function CatalogPoster({ item, index }: { item: Item; index: number }) {
 export default function BoardsLibraryPage() {
   const data = useLoaderData<typeof loader>();
   const { pathname } = useLocation();
-  const douyin = pathname.replace(/\/+$/, "").endsWith("/library/douyin") || (data.ok && data.platform === "douyin");
+  const platform = data.ok && data.platform ? data.platform : platformFromPath(pathname);
+  const douyin = platform === "douyin";
+  const partner = platform === "hema" || platform === "xifan" ? platform : null;
   const q = data.ok ? data.q : "";
-  const title = douyin ? "抖音剧库" : "红果剧库";
-  const tags = data.ok ? Array.from(new Set(data.items.flatMap((item) => item.tags))).slice(0, 5) : [];
+  const category = data.ok ? data.category ?? "" : "";
+  const title = LIBRARY_PLATFORMS.find((item) => item.id === platform)?.label ?? "红果剧库";
+  const tags = data.ok && !partner ? Array.from(new Set(data.items.flatMap((item) => item.tags))).slice(0, 5) : [];
+  const categories = data.ok && partner ? data.categories ?? [] : [];
   const pageNumbers = data.ok && data.page <= data.pages
     ? [...new Set([1, data.page - 1, data.page, data.page + 1, data.pages].filter((p) => p >= 1 && p <= data.pages))].sort((a, b) => a - b)
     : [];
@@ -98,23 +125,27 @@ export default function BoardsLibraryPage() {
           <div>
             <p className="dc-kicker">CATALOG / 查剧目</p>
             <h1 data-page-title="" className="text-ui-heading-lg font-semibold leading-[1.3] text-ink">{title}</h1>
-            <p className="mt-1.5 text-ui-label leading-relaxed text-ink-3">{douyin ? "官方抖音短剧榜游客接口公开快照里的剧目。推荐和专题只收了首屏，不是全平台剧库。" : "从公开快照找剧，查看热度、上榜记录和观看入口。"}</p>
+            <p className="mt-1.5 text-ui-label leading-relaxed text-ink-3">{douyin ? "官方抖音短剧榜游客接口公开快照里的剧目。推荐和专题只收了首屏，不是全平台剧库。" : partner === "hema" ? "已抓取的河马剧目，按来源题材归类。关注是展示文本，没有官方热度名次。" : partner === "xifan" ? "已抓取的西饭剧目，按叶子题材归类。同名剧保留 source 和剧目编号。" : "从公开快照找剧，查看热度、上榜记录和观看入口。"}</p>
           </div>
           {data.ok ? <span className="dc-count">共 {data.total.toLocaleString("zh-CN")} 部</span> : null}
         </div>
-        <nav aria-label="剧库" className="mt-4 flex flex-wrap gap-1 text-ui-caption-lg font-semibold">
-          <IntentLink to="/boards/library" aria-current={douyin ? undefined : "page"} className={`rounded-tile px-2.5 py-2 ${douyin ? "text-ink-3 hover:bg-bg-sunk hover:text-ink" : "bg-accent-soft text-accent"}`}>红果剧库</IntentLink>
-          <IntentLink to="/boards/library/douyin" aria-current={douyin ? "page" : undefined} className={`rounded-tile px-2.5 py-2 ${douyin ? "bg-accent-soft text-accent" : "text-ink-3 hover:bg-bg-sunk hover:text-ink"}`}>抖音剧库</IntentLink>
+        <nav aria-label="剧库" className="mt-4 flex gap-1 overflow-x-auto text-ui-caption-lg font-semibold">
+          {LIBRARY_PLATFORMS.map((item) => {
+            const active = item.id === platform;
+            return <IntentLink key={item.id} to={item.to} aria-current={active ? "page" : undefined} className={`shrink-0 whitespace-nowrap rounded-tile px-2.5 py-2 ${active ? "bg-accent-soft text-accent" : "text-ink-3 hover:bg-bg-sunk hover:text-ink"}`}>{item.label}</IntentLink>;
+          })}
         </nav>
         <div className="dc-catalog-tools">
-          <Form key={`${douyin ? "dy" : "hg"}:${q}`} method="get" action={libraryBase(Boolean(douyin))} className="dc-catalog-form" role="search">
+          <Form key={`${platform}:${q}:${category}`} method="get" action={libraryBase(platform)} className="dc-catalog-form" role="search">
+            {category ? <input type="hidden" name="cat" value={category} /> : null}
             <label className="sr-only" htmlFor="library-q">搜索剧名或题材</label>
             <input id="library-q" name="q" defaultValue={q} maxLength={80} placeholder="输入剧名或题材" />
             <button type="submit">搜索</button>
           </Form>
-          <nav className="dc-tag-links" aria-label="本页题材快捷入口">
-            <IntentLink to={libraryBase(Boolean(douyin))} aria-current={!q ? "true" : undefined}>全部</IntentLink>
-            {tags.map((tag) => <IntentLink key={tag} to={libraryHref(tag, 1, Boolean(douyin))} aria-current={tag === q ? "true" : undefined}>{tag}</IntentLink>)}
+          <nav className="dc-tag-links" aria-label={partner ? "题材分类" : "本页题材快捷入口"}>
+            <IntentLink to={libraryHref(platform, "", 1, "")} aria-current={!category && !q ? "true" : undefined}>全部</IntentLink>
+            {categories.map((item) => <IntentLink key={item.name} to={libraryHref(platform, "", 1, item.name)} aria-current={item.name === category ? "true" : undefined}>{item.name}</IntentLink>)}
+            {tags.map((tag) => <IntentLink key={tag} to={libraryHref(platform, tag)} aria-current={tag === q ? "true" : undefined}>{tag}</IntentLink>)}
           </nav>
         </div>
       </header>
@@ -124,7 +155,7 @@ export default function BoardsLibraryPage() {
             <h2>{q ? `“${q}”的搜索结果` : "快照收录"}</h2>
             {data.items.length ? <span>第 {data.page} / {data.pages} 页</span> : null}
           </div>
-          {data.items.length === 0 ? <VacantState title="没有符合条件的剧目">试试别的关键词，或<IntentLink to={libraryBase(Boolean(douyin))} className="text-accent">查看全部剧目</IntentLink>。</VacantState> : (
+          {data.items.length === 0 ? <VacantState title="没有符合条件的剧目">试试别的关键词，或<IntentLink to={libraryBase(platform)} className="text-accent">查看全部剧目</IntentLink>。</VacantState> : (
             <>
               <ul className="dc-cover-grid">
                 {data.items.slice(0, 5).map((item, index) => <CatalogPoster key={item.id} item={item} index={index} />)}
@@ -137,7 +168,7 @@ export default function BoardsLibraryPage() {
                       <li key={item.id}>
                         <IntentLink to={dramaHref(item.id)}>
                           <div><h3>{item.title}</h3>{item.last_seen ? <span>最近见到 <time dateTime={item.last_seen}>{item.last_seen}</time></span> : null}</div>
-                          <strong className="dc-browse-heat">{formatHeat(item.play_vv ?? item.heat)}</strong>
+                          <strong className="dc-browse-heat">{item.follow ?? item.heatText ?? (item.binge != null ? String(item.binge) : formatHeat(item.play_vv ?? item.heat))}</strong>
                         </IntentLink>
                       </li>
                     ))}
@@ -148,19 +179,19 @@ export default function BoardsLibraryPage() {
           )}
           {data.pages > 1 ? (
             <nav className="dc-pagination" aria-label="短剧库分页">
-              {data.page > 1 ? <IntentLink to={libraryHref(q, Math.min(data.page - 1, data.pages), Boolean(douyin))}>上一页</IntentLink> : null}
+              {data.page > 1 ? <IntentLink to={libraryHref(platform, q, Math.min(data.page - 1, data.pages), category)}>上一页</IntentLink> : null}
               {pageNumbers.map((p, index) => (
                 <span className="dc-page-numeral" key={p}>
                   {index > 0 && p - pageNumbers[index - 1]! > 1 ? <span aria-hidden="true">…</span> : null}
-                  <IntentLink to={libraryHref(q, p, Boolean(douyin))} aria-label={`第 ${p} 页`} aria-current={p === data.page ? "page" : undefined}>{p}</IntentLink>
+                  <IntentLink to={libraryHref(platform, q, p, category)} aria-label={`第 ${p} 页`} aria-current={p === data.page ? "page" : undefined}>{p}</IntentLink>
                 </span>
               ))}
-              {data.page < data.pages ? <IntentLink to={libraryHref(q, data.page + 1, Boolean(douyin))}>下一页</IntentLink> : null}
+              {data.page < data.pages ? <IntentLink to={libraryHref(platform, q, data.page + 1, category)}>下一页</IntentLink> : null}
             </nav>
           ) : null}
         </>
       )}
-      <DataNote douyin={Boolean(douyin)} />
+      <DataNote douyin={douyin} partner={partner} />
     </div>
   );
 }

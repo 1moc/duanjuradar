@@ -8,7 +8,7 @@ import { IntentLink } from "@aihot/web/components/ui/IntentLink";
 import { IconChevronRight } from "@aihot/web/components/icons";
 import { formatHeat } from "./format.ts";
 import {
-  BoardDateLine, DataNote, FailureState, HighlightSpots, RankRow, Subnav, VacantState, errorPayload, isFailure, type Failure,
+  BoardDateLine, DataNote, FailureState, HighlightSpots, PlatformSwitch, RankRow, Subnav, VacantState, errorPayload, isFailure, type Failure,
 } from "./ui.tsx";
 import { SharePosterButton, SharePosterActions } from "./share-poster.tsx";
 
@@ -97,7 +97,7 @@ export default function BoardsOverviewPage() {
         <h1 data-page-title="" className="text-ui-heading-lg font-semibold leading-[1.3] text-ink">榜单总览</h1>
         {data.ok ? <span className="hidden lg:inline"><SharePosterButton src="/og/boards/overview.png" title="榜单总览" fileName={`短剧雷达-榜单总览-${data.status.latest_date ?? "快照"}.png`} /></span> : null}
         </div>
-        <p className="mt-1.5 text-ui-label leading-relaxed text-ink-3">红果榜单保留综合、真人、AI、漫剧四个官方榜的公开快照，并另有抖音最热榜。</p>
+        <p className="mt-1.5 text-ui-label leading-relaxed text-ink-3">红果榜单保留综合、真人、AI、漫剧四个官方榜的公开快照。抖音、河马、西饭在侧栏「短剧榜单」里分开。</p>
         {data.ok && (
           <BoardDateLine
             date={data.status.latest_date}
@@ -107,7 +107,8 @@ export default function BoardsOverviewPage() {
             historyDays={data.status.history_days}
           />
         )}
-        <Subnav current="/boards" />
+        <PlatformSwitch current="hongguo" />
+      <Subnav current="/boards" />
       </header>
       {isFailure(data) ? (
         <FailureState data={data} />
@@ -165,7 +166,7 @@ export default function BoardsOverviewPage() {
           {data.douyin && data.douyin.lead.length > 0 ? (
             <section aria-labelledby="board-douyin" className="pt-8">
               <div className="flex items-baseline justify-between gap-3">
-                <h2 id="board-douyin" className="text-ui-body font-bold text-ink">抖音最热榜</h2>
+                <h2 id="board-douyin" className="text-ui-body font-bold text-ink">抖音热剧榜</h2>
                 <p className="text-ui-caption text-ink-4">{data.douyin.count} 部 · 官方游客接口</p>
               </div>
               <ul className="mt-3 divide-y divide-line-soft overflow-hidden rounded-card border border-line bg-surface">
@@ -174,7 +175,7 @@ export default function BoardsOverviewPage() {
                 ))}
               </ul>
               <IntentLink to="/boards/lists/douyin" className="mt-2 inline-flex items-center gap-1 text-ui-caption-lg font-medium text-accent">
-                查看完整抖音最热榜
+                查看抖音热剧榜
                 <IconChevronRight size={14} />
               </IntentLink>
             </section>

@@ -418,6 +418,8 @@ export interface SiteMeta {
   siteVerification?: Record<string, string>;
   /** Public AdSense head config; null/omitted when no publisher ID is saved (auto ads stay off). */
   adsense?: { publisherId: string; autoAds: boolean } | null;
+  /** Public GA4 head config; null/omitted unless an admin enabled a valid Measurement ID. */
+  ga4?: { measurementId: string } | null;
 }
 
 /** One entry of the site's changelog (site/changelog.json), newest first. */

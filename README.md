@@ -77,7 +77,7 @@ hongguo-radar 自己的许可证和它现在的默认分支，导出时没有再
 9. **分享海报。** 更新日志 2026-11-24：修复 API 内存不足导致的海报失败，并为榜单、短剧详情和观察日/周/月报增加分享海报。`docker-compose.prod.yml` 将 api 内存上限调整为 512m（注释记载 2026-11-24 曾因 satori/libvips 在 192m 下 OOM）。相关代码在 `modules/drama-boards/backend/share-poster.ts`、`share-poster-http.ts`，以及 `packages/backend/src/media/` 下的海报渲染文件。
 10. **没有海报时保留条目，不另造图。** `modules/drama-boards/journal-cover-policy.md`（2026-11-25）：发布以文稿和事实为准，不以图片为门槛。源站确认无封面的条目保留且不配图。临时下载失败不得记成「确无封面」。禁止使用生成图或其它剧的封面。`apps/web/public/boards-app/editorial/poster-exceptions.json` 的政策为 `confirmed-no-public-cover-kept-without-poster`，`count` 为 5。各榜「今日已缓存海报」的即时覆盖率以每日更新日志为准，本快照没有再清点线上海报文件。
 11. **模型额度脚本在源码里，当前线上数值未再查库。** `scripts/ops-set-analysis-unlimited-permanent-20261125.sql` 把 `llm` / `deepseek` 的 `per_minute`、`per_hour`、`per_day` 改为 `NULL`（注释：永久取消业务上限，`null` 表示没有业务上限）。`modules/drama-boards/OPS.md` 仍写「2026-11-24 00:00 后恢复分钟 5 / 小时 20 / 日 200」，这篇运维笔记可能滞后。导出时没有查询生产数据库，不能把当前线上额度写成已核实事实。
-12. **搜索与 AdSense 后台，以及法律页。** 后台路由有 `apps/web/app/routes/admin/search.tsx`、`admin/adsense.tsx`。后端有 `packages/backend/src/admin/search-settings.ts`、`adsense-settings.ts`、`packages/backend/src/site/adsense.ts`：未配置则不提供 `ads.txt`、不注入广告脚本；发布商 ID 须符合 `pub-` 加 16 位数字，不存储任意 HTML/JS。`site/pages/privacy.md`、`terms.md`、`contact.md` 的版本与生效日期都是 2026-11-28。隐私说明写明公开页已植入 Google AdSense 代码（即使广告尚未开始展示，该代码仍可能使用 Cookie）、第一方 PV/UV 的口径，以及退出个性化广告的途径。使用规则写明公开页已植入该代码，并在审核通过后展示广告。这些页面和后台模块在源码中存在。更新日志没有单独一条「2026-11-28 法律页 / AdSense 后台」公告。是否已在公开页实际展示广告，本快照没有做页面取证。
+12. **搜索与 AdSense 后台，以及法律页。** 后台路由有 `apps/web/app/routes/admin/search.tsx`、`admin/adsense.tsx`。后端有 `packages/backend/src/admin/search-settings.ts`、`adsense-settings.ts`、`packages/backend/src/site/adsense.ts`：未配置则不提供 `ads.txt`、不注入广告脚本；发布商 ID 须符合 `pub-` 加 16 位数字，不存储任意 HTML/JS。`site/pages/terms.md`、`contact.md` 的版本与生效日期是 2026-11-28；`privacy.md` 为 2026-12-06。隐私说明写明公开页已植入 Google AdSense 代码（即使广告尚未开始展示，该代码仍可能使用 Cookie）、第一方 PV/UV 的口径，以及退出个性化广告的途径，并说明 GA4 默认关闭、仅在后台启用有效衡量 ID 后才在公开页加载官方 gtag.js。使用规则写明公开页已植入该代码，并在审核通过后展示广告。这些页面和后台模块在源码中存在。更新日志没有单独一条「2026-11-28 法律页 / AdSense 后台」公告。是否已在公开页实际展示广告，本快照没有做页面取证。
 13. **SEO。** 更新日志 2026-11-23 18:35：开放合格资讯与主题的搜索索引并写入站点地图，理顺日报地址；空页和工具页仍排除。`apps/web/app/lib/seo.ts` 统一 title、canonical、robots、`googleNoindex` 等页面元数据。`site/seo-remediation-plan-20261123.md` 仍在仓库中。`packages/contracts/src/http-policy.ts`、多条 web 路由、`site/public/robots.txt`、`packages/backend/src/publication/sitemap.ts` 在 2026-11-26 至 2026-12-03 有更新。本快照没有逐项回归搜索结果页，因此不在这里编造「2026-12-03 SEO 修复」的条目清单，细节以这些文件为准。
 14. **第一方访问统计。** 更新日志 2026-11-23 12:10 / 16:48：资讯阅读次数（PV）；后台统计增加 UV 与独立 IP；用第一方 Cookie 的单向哈希，不展示原始 IP。实现见 `packages/backend/src/site/page-views.ts`、`apps/web/app/components/PageViewTracker.tsx`、`apps/web/app/routes/admin/stats.tsx`。HMAC 密钥只应放在被忽略的 `.env` 中，源码包不含该密钥。
 
@@ -92,7 +92,8 @@ hongguo-radar 自己的许可证和它现在的默认分支，导出时没有再
 - 导航四个主入口：资讯、日报、榜单、剧库。
 - 第一方 PV、UV、独立 IP 统计和后台统计页。
 - 搜索引擎站长验证与搜索设置后台（`site/site.ts` 的注释写明可在后台填写，不必改代码发布）。
-- AdSense 配置后台，以及 2026-11-28 的隐私说明、使用规则和联系页。
+- AdSense 配置后台，以及 2026-11-28 的使用规则和联系页、2026-12-06 的隐私说明。
+- Google Analytics（GA4）后台开关（`/admin/ga4`），默认关闭。公开页只在启用且衡量 ID 有效时加载官方 gtag.js；后台页不加载。第一方 PV/UV 不变。
 - 运营脚本：信源再平衡、精选门槛只读检查、额度变更 SQL 等，在 `scripts/ops-*`。
 
 ## 许可
@@ -104,4 +105,4 @@ hongguo-radar 自己的许可证和它现在的默认分支，导出时没有再
 - `boards-radar/` 没有 LICENSE。不要把 drama-radar 上游写成已经采用 MIT。
 - `industry/sources.json` 里的示范信源内容归原发布者所有。默认只展示摘要和原文链接。
 
-Node.js 版本要求见根目录 `package.json` 的 `engines`（`>=24.22.1`）。更细的框架用法、部署示例和定制步骤在 `docs/` 与 [`README.zh-framework.md`](README.zh-framework.md)。那些文档里若出现「尚未部署」或更早的法律页表述，以本页和 2026-11-28 的 `site/pages/` 为准。
+Node.js 版本要求见根目录 `package.json` 的 `engines`（`>=24.22.1`）。更细的框架用法、部署示例和定制步骤在 `docs/` 与 [`README.zh-framework.md`](README.zh-framework.md)。那些文档里若出现「尚未部署」或更早的法律页表述，以本页和 `site/pages/` 为准（使用规则与联系页为 2026-11-28，隐私说明为 2026-12-06）。

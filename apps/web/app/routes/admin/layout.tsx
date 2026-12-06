@@ -50,6 +50,7 @@ const nav = (): Array<{ group: string; items: AdminNavEntry[] }> => [
       { to: "/admin/settings", label: "设置" },
       { to: "/admin/search", label: "搜索设置" },
       { to: "/admin/adsense", label: "广告设置" },
+      { to: "/admin/ga4", label: "分析设置" },
       { to: "/admin/stats", label: "访问统计" },
       { to: "/admin/audit", label: "审计记录" },
     ],

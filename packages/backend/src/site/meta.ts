@@ -4,6 +4,7 @@ import path from "node:path";
 import type { ChangelogResponse, SiteMeta } from "@aihot/contracts/site";
 import { REPO_ROOT } from "../config.ts";
 import { loadPublicAdsense } from "./adsense.ts";
+import { loadPublicGa4 } from "./ga4.ts";
 import { loadSiteVerificationTags } from "./webmaster.ts";
 
 let changelogCache: ChangelogResponse | null = null;
@@ -23,6 +24,6 @@ export function loadChangelog(): ChangelogResponse {
 }
 
 export async function siteMeta(): Promise<SiteMeta> {
-  const [siteVerification, adsense] = await Promise.all([loadSiteVerificationTags(), loadPublicAdsense()]);
-  return { changelogVersion: loadChangelog().latestVersion, siteVerification, adsense };
+  const [siteVerification, adsense, ga4] = await Promise.all([loadSiteVerificationTags(), loadPublicAdsense(), loadPublicGa4()]);
+  return { changelogVersion: loadChangelog().latestVersion, siteVerification, adsense, ga4 };
 }

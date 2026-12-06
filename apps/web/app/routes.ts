@@ -62,6 +62,7 @@ export default [
     route("admin/settings", "routes/admin/settings.tsx"),
     route("admin/search", "routes/admin/search.tsx"),
     route("admin/adsense", "routes/admin/adsense.tsx"),
+    route("admin/ga4", "routes/admin/ga4.tsx"),
     route("admin/audit", "routes/admin/audit.tsx"),
     route("admin/stats", "routes/admin/stats.tsx"),
   ]),

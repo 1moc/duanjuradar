@@ -431,6 +431,11 @@ export interface AdminAdsenseSettings {
   adsTxtPath: string;
 }
 
+export interface AdminGa4Settings {
+  measurementId: string;
+  enabled: boolean;
+}
+
 
 // Models and evaluation
 

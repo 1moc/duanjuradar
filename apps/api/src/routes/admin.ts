@@ -16,6 +16,7 @@ import { resolveDelivery } from "@aihot/backend/notify/deliver";
 import { releaseReceipt } from "@aihot/backend/operations/recover";
 import { replaceContactQr, setTargetEnabled, settingsOverview, updateBudget } from "@aihot/backend/admin/settings";
 import { adsenseSettingsOverview, updateAdsenseSettings } from "@aihot/backend/admin/adsense-settings";
+import { ga4SettingsOverview, updateGa4Settings } from "@aihot/backend/admin/ga4-settings";
 import { searchSettingsOverview, submitSearchIndex, updateSearchSettings } from "@aihot/backend/admin/search-settings";
 import { createSource, fetchNow, listSources, previewSource, previewStoredSource, sourceDetail, updateSource } from "@aihot/backend/admin/sources";
 import { loadPageViewStats } from "@aihot/backend/site/page-views";
@@ -118,6 +119,8 @@ export function registerAdmin(app: FastifyInstance) {
   }));
   app.get("/api/admin/settings/adsense", adminHandler(async () => adsenseSettingsOverview()));
   app.post("/api/admin/settings/adsense", adminHandler(async (req, _reply, admin) => updateAdsenseSettings(body(req), actorOf(admin))));
+  app.get("/api/admin/settings/ga4", adminHandler(async () => ga4SettingsOverview()));
+  app.post("/api/admin/settings/ga4", adminHandler(async (req, _reply, admin) => updateGa4Settings(body(req), actorOf(admin))));
   app.post("/api/admin/notify-targets/:key", adminHandler(async (req, reply, admin) => {
     const b = body<{ enabled: boolean; reason: string }>(req);
     return orNotFound(req, reply, await setTargetEnabled(param(req, "key"), !!b.enabled, b.reason, actorOf(admin)));

@@ -7,6 +7,7 @@ import { closeDb, sql } from "@aihot/backend/db";
 import { stopBoss } from "@aihot/backend/jobs/queue";
 import { isApiOwned } from "@aihot/contracts/http-policy";
 import { ADS_TXT_CERT, adsTxtBody, normalizePublisherId, parseAdsenseInput } from "@aihot/backend/site/adsense";
+import { Ga4InputError, normalizeMeasurementId, parseGa4Input } from "@aihot/backend/site/ga4";
 import { parseWebmasterInput, WebmasterInputError, verificationFileBody } from "@aihot/backend/site/webmaster";
 import { buildApp } from "../apps/api/src/app.ts";
 import { registerAdmin } from "../apps/api/src/routes/admin.ts";
@@ -32,7 +33,7 @@ after(async () => {
   config.indexNowKey = savedIndexNow.key;
   config.baiduPushEnabled = savedBaidu.enabled;
   config.baiduPushToken = savedBaidu.token;
-  await sql`DELETE FROM settings WHERE key IN ('webmaster.verification', 'ads.adsense') AND updated_by LIKE ${`dev:webmaster-${T}%`}`;
+  await sql`DELETE FROM settings WHERE key IN ('webmaster.verification', 'ads.adsense', 'analytics.ga4') AND updated_by LIKE ${`dev:webmaster-${T}%`}`;
   await app.close();
   await stopBoss();
   await closeDb();
@@ -79,6 +80,20 @@ test("verification parsing accepts meta tags and tokens, and rejects scripts", (
   assert.throws(() => parseWebmasterInput({ google: "short" }), WebmasterInputError);
 });
 
+test("GA4 measurement ID is normalized and cannot be turned on empty or as HTML", () => {
+  assert.equal(normalizeMeasurementId("g-test1234ab"), "G-TEST1234AB");
+  assert.equal(normalizeMeasurementId("  G-TEST1234AB  "), "G-TEST1234AB");
+  assert.equal(normalizeMeasurementId(""), null);
+  assert.throws(() => normalizeMeasurementId("G-SHORT"), /衡量 ID/);
+  assert.throws(() => normalizeMeasurementId("AW-TEST1234AB"), /衡量 ID/);
+  assert.throws(() => normalizeMeasurementId("G-XXXXXXXXXX"), /占位符/);
+  assert.throws(() => normalizeMeasurementId("<script>G-TEST1234AB</script>"), Ga4InputError);
+  const off = parseGa4Input({ measurementId: "G-TEST1234AB", enabled: false });
+  assert.equal(off.enabled, false);
+  assert.equal(off.measurementId, "G-TEST1234AB");
+  assert.throws(() => parseGa4Input({ enabled: true }), /衡量 ID/);
+});
+
 test("publisher ID is normalized and ads.txt uses the official Google certificate", () => {
   assert.equal(ADS_TXT_CERT, "f08c47fec0942fa0");
   assert.equal(normalizePublisherId("ca-PUB-1234567890123456"), "pub-1234567890123456");
@@ -95,13 +110,14 @@ test("publisher ID is normalized and ads.txt uses the official Google certificat
 
 describe("webmaster and adsense HTTP", { concurrency: false }, () => {
 test("unconfigured sites keep ads.txt, verification files and public meta unchanged", async () => {
-  await sql`DELETE FROM settings WHERE key IN ('webmaster.verification', 'ads.adsense')`;
+  await sql`DELETE FROM settings WHERE key IN ('webmaster.verification', 'ads.adsense', 'analytics.ga4')`;
   const ads = await get("/ads.txt");
   assert.equal(ads.statusCode, 404);
   assert.equal((await get("/googleabcdef123456.html")).statusCode, 404);
   const meta = (await get("/api/site/meta")).json();
   assert.deepEqual(meta.siteVerification, {});
   assert.equal(meta.adsense, null);
+  assert.equal(meta.ga4, null);
   assert.equal(isApiOwned("/ads.txt"), true);
   assert.equal(isApiOwned("/googleabcdef123456.html"), true);
   assert.equal(isApiOwned("/baidu_verify_codeva-Abcd99.html"), true);
@@ -114,11 +130,13 @@ test("admin search and adsense writes require a session and CSRF", async () => {
   try {
     assert.equal((await get("/api/admin/settings/search")).statusCode, 401);
     assert.equal((await get("/api/admin/settings/adsense")).statusCode, 401);
+    assert.equal((await get("/api/admin/settings/ga4")).statusCode, 401);
     assert.equal((await post("/api/admin/settings/search", { google: "tokenvalue123456" }, "dev")).statusCode, 401);
   } finally {
     config.devAdmin = saved;
   }
   assert.equal((await post("/api/admin/settings/adsense", { publisherId: "pub-1234567890123456" }, "wrong")).statusCode, 403);
+  assert.equal((await post("/api/admin/settings/ga4", { measurementId: "G-TEST1234AB", enabled: true }, "wrong")).statusCode, 403);
 });
 
 test("saving verification and adsense settings is audited and rendered publicly", async () => {
@@ -169,6 +187,30 @@ test("saving verification and adsense settings is audited and rendered publicly"
   assert.equal(off.statusCode, 200);
   assert.equal((await get("/ads.txt")).statusCode, 404);
   assert.deepEqual((await get("/api/site/meta")).json().adsense, { publisherId: "pub-1234567890123456", autoAds: false });
+
+  const rejected = await post("/api/admin/settings/ga4", { measurementId: "<script src=\"https://www.googletagmanager.com/gtag/js?id=G-TEST1234AB\"></script>", enabled: true });
+  assert.equal(rejected.statusCode, 400);
+  const missing = await post("/api/admin/settings/ga4", { measurementId: "", enabled: true });
+  assert.equal(missing.statusCode, 400);
+
+  const savedOff = await post("/api/admin/settings/ga4", { measurementId: "g-test1234ab", enabled: false });
+  assert.equal(savedOff.statusCode, 200, savedOff.body);
+  assert.equal(savedOff.json().measurementId, "G-TEST1234AB");
+  assert.equal(savedOff.json().enabled, false);
+  assert.equal((await get("/api/site/meta")).json().ga4, null);
+
+  const savedOn = await post("/api/admin/settings/ga4", { measurementId: "G-TEST1234AB", enabled: true });
+  assert.equal(savedOn.statusCode, 200, savedOn.body);
+  assert.deepEqual(savedOn.json(), { measurementId: "G-TEST1234AB", enabled: true });
+  assert.deepEqual((await get("/api/site/meta")).json().ga4, { measurementId: "G-TEST1234AB" });
+
+  const ga4Audit = await sql<{ action: string }[]>`SELECT action FROM audit_log WHERE actor = ${`dev:webmaster-${T}`} AND action = 'settings.ga4'`;
+  assert.ok(ga4Audit.length >= 1);
+
+  const disabled = await post("/api/admin/settings/ga4", { measurementId: "G-TEST1234AB", enabled: false });
+  assert.equal(disabled.statusCode, 200);
+  assert.equal((await get("/api/site/meta")).json().ga4, null);
+  assert.equal((await get("/api/admin/settings/ga4")).json().measurementId, "G-TEST1234AB");
 });
 
 test("disabled or unsupported sitemap submissions never claim success or send a request", async () => {

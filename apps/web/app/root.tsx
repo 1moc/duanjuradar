@@ -23,6 +23,7 @@ import { useHydratedFlag } from "./lib/hydration";
 import { titled } from "./lib/seo";
 import { webModules } from "./site-modules";
 import { PageViewTracker } from "./components/PageViewTracker";
+import { ga4Head } from "./lib/ga4";
 import { IconSearch, IconUser } from "./components/icons";
 import { workspaceTab } from "./components/shell/nav";
 
@@ -53,7 +54,7 @@ export async function loader({ request }: Route.LoaderArgs) {
     });
     return { ...meta, release, visitors, today };
   } catch {
-    return { changelogVersion: null, release, siteVerification: SITE.siteVerification, adsense: null, visitors, today };
+    return { changelogVersion: null, release, siteVerification: SITE.siteVerification, adsense: null, ga4: null, visitors, today };
   }
 }
 
@@ -66,6 +67,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const isAdmin = pathname === "/admin" || pathname.startsWith("/admin/");
   const adsense = site?.adsense;
   const publisherId = adsense?.publisherId && /^pub-\d{16}$/.test(adsense.publisherId) ? adsense.publisherId : null;
+  const ga4 = ga4Head({ pathname, measurementId: site?.ga4?.measurementId });
   return (
     <html lang={SITE.locale} suppressHydrationWarning>
       <head>
@@ -82,6 +84,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
         {webModules().map((m) => m.root?.bootScript && <script key={m.name} dangerouslySetInnerHTML={{ __html: m.root.bootScript }} />)}
         {!isAdmin && publisherId && adsense?.autoAds && (
           <script async src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-${publisherId}`} crossOrigin="anonymous" />
+        )}
+        {ga4 && (
+          <>
+            <script async src={ga4.src} />
+            <script dangerouslySetInnerHTML={{ __html: ga4.inline }} />
+          </>
         )}
         <Meta />
         <Links />

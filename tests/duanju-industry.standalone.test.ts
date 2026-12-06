@@ -69,6 +69,8 @@ test("privacy and terms pages are filled in with the public contact and do not i
     assert.match(text, /未单独披露法人名称/);
   }
   assert.match(privacy, /已植入 Google AdSense/);
+  assert.match(privacy, /Google Analytics（GA4）默认关闭/);
+  assert.match(privacy, /googletagmanager\.com\/gtag\/js/);
   assert.match(privacy, /support\.google\.com\/adsense\/answer\/7549925/);
   assert.match(privacy, /support\.google\.com\/adsense\/answer\/1348695/);
   assert.match(privacy, /policies\.google\.com\/technologies\/partner-sites/);

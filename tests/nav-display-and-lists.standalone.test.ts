@@ -30,8 +30,12 @@ test("board column display names change without changing routes", () => {
   assert.match(nav, /抖音短剧榜/);
   assert.match(nav, /河马短剧榜/);
   assert.match(nav, /西饭短剧榜/);
+  assert.match(nav, /绿泡泡短剧榜/);
   assert.match(nav, /河马剧库/);
   assert.match(nav, /西饭剧库/);
+  assert.match(nav, /绿泡泡短剧库/);
+  assert.doesNotMatch(nav, /微信短剧榜/);
+  assert.doesNotMatch(nav, /微信短剧库/);
 });
 
 test("content column display names change without changing routes, and 资讯总览 is the /all page name", () => {

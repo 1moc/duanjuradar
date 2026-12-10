@@ -98,7 +98,7 @@ export default function BoardsOverviewPage() {
         <h1 data-page-title="" className="text-ui-heading-lg font-semibold leading-[1.3] text-ink">榜单总览</h1>
         {data.ok ? <span className="hidden lg:inline"><SharePosterButton src="/og/boards/overview.png" title="榜单总览" fileName={`短剧雷达-榜单总览-${data.status.latest_date ?? "快照"}.png`} /></span> : null}
         </div>
-        <p className="mt-1.5 text-ui-label leading-relaxed text-ink-3">红果榜单保留综合、真人、AI、漫剧四个官方榜的公开快照。抖音、河马、西饭在侧栏「短剧榜单」里分开。</p>
+        <p className="mt-1.5 text-ui-label leading-relaxed text-ink-3">红果榜单保留综合、真人、AI、漫剧四个官方榜的公开快照。抖音、河马、西饭、绿泡泡在侧栏「短剧榜单」里分开。</p>
         {data.ok && (
           <BoardDateLine
             date={data.status.latest_date}

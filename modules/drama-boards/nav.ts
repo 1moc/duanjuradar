@@ -22,6 +22,7 @@ export const PLATFORM_BOARDS = [
   { id: "douyin", to: "/boards/lists/douyin", label: "抖音短剧榜" },
   { id: "hema", to: "/boards/lists/hema", label: "河马短剧榜" },
   { id: "xifan", to: "/boards/lists/xifan", label: "西饭短剧榜" },
+  { id: "lppdj", to: "/boards/lists/lppdj", label: "绿泡泡短剧榜" },
 ] as const;
 
 /** Siblings of the existing 红果剧库 / 抖音剧库 switch. */
@@ -30,6 +31,7 @@ export const LIBRARY_PLATFORMS = [
   { id: "douyin", to: "/boards/library/douyin", label: "抖音剧库" },
   { id: "hema", to: "/boards/library/hema", label: "河马剧库" },
   { id: "xifan", to: "/boards/library/xifan", label: "西饭剧库" },
+  { id: "lppdj", to: "/boards/library/lppdj", label: "绿泡泡短剧库" },
 ] as const;
 
 export const BOARDS_TAB = {

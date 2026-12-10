@@ -125,6 +125,7 @@ test("the site lists this module in all three module registries and keeps offici
     "boards/library/douyin",
     "boards/library/hema",
     "boards/library/xifan",
+    "boards/library/lppdj",
     "boards/journal",
     "boards/journal/archive",
     "boards/journal/:slug",

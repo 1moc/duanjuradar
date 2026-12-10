@@ -1,0 +1,512 @@
+// 绿泡泡短剧：读取 lidod.com 公开 JSON。打开页面时拉取并短缓存，不写入已有榜单快照，也不进定时任务。
+// 热榜只认 popularType=9 的日榜 / 周榜 / 月榜 × 全部 / 真人 / AI。每种取文件里已采集的最新一期第 1–30 名。
+// 剧库是 catalog 的全部剧目。空字符串视为未提供，不写成 0；没有 https 海报就不给海报。
+import { guardedFetch } from "@aihot/backend/lib/http-fetch";
+
+export const LPP_ORIGIN = "https://www.lidod.com/lppdj";
+export const LPP_BOARD_URL = `${LPP_ORIGIN}/board_daily.json`;
+export const LPP_CATALOG_URL = `${LPP_ORIGIN}/catalog.json`;
+export const LPP_SOURCE_URL = LPP_BOARD_URL;
+
+const SUCCESS_TTL_MS = 15 * 60 * 1000;
+const ERROR_TTL_MS = 60 * 1000;
+const PAGE_SIZE = 40;
+
+export const LPP_CYCLES = [
+  { id: "day", label: "日榜" },
+  { id: "week", label: "周榜" },
+  { id: "month", label: "月榜" },
+] as const;
+
+export const LPP_CATEGORIES = [
+  { id: "0", label: "全部" },
+  { id: "1", label: "真人" },
+  { id: "2", label: "AI" },
+] as const;
+
+export type LppCycle = (typeof LPP_CYCLES)[number]["id"];
+export type LppCategory = (typeof LPP_CATEGORIES)[number]["id"];
+
+export type LppDrama = {
+  playletId: string;
+  id: string;
+  title: string;
+  synopsis: string | null;
+  episodes: number | null;
+  tags: string[];
+  genres: string[];
+  theater: string | null;
+  cover: string | null;
+  peakHeat: string | null;
+  onlineAt: string | null;
+  sourceName: string | null;
+  bestRankText: string | null;
+};
+
+export type LppRank = {
+  playletId: string;
+  id: string;
+  title: string;
+  rank: number;
+  heatText: string | null;
+  period: string;
+  cycle: LppCycle;
+  category: LppCategory;
+  tags: string[];
+  theater: string | null;
+};
+
+export type LppSnapshot = {
+  fetchedAt: string;
+  sourceUrl: string;
+  dramas: LppDrama[];
+  ranks: LppRank[];
+};
+
+export type LppLoad =
+  | { ok: true; fetchedAt: string; sourceUrl: string; data: LppSnapshot }
+  | { ok: false; reason: "upstream_unavailable" | "invalid"; message: string; fetchedAt: string; sourceUrl: string };
+
+export type JsonGetter = (url: string) => Promise<{ status: number; body: string }>;
+
+const ZERO_TEXT = /^(?:0+(?:\.0+)?|0(?:\.0+)?[万亿])$/;
+
+let injected: JsonGetter | null = null;
+let cache: { at: number; result: LppLoad } | null = null;
+
+export function setLppdjGetter(getter: JsonGetter | null): void {
+  injected = getter;
+  cache = null;
+}
+
+export function clearLppdjCache(): void {
+  cache = null;
+}
+
+export function lppPublicId(playletId: string): string {
+  return `lp.${playletId}`;
+}
+
+export function parseLppId(id: string): string | null {
+  if (!id.startsWith("lp.")) return null;
+  const playletId = id.slice(3);
+  return /^\d{1,20}$/.test(playletId) ? playletId : null;
+}
+
+export function parseLppCycle(value: string): LppCycle | null {
+  return LPP_CYCLES.some((item) => item.id === value) ? value as LppCycle : null;
+}
+
+export function parseLppCategory(value: string): LppCategory | null {
+  return LPP_CATEGORIES.some((item) => item.id === value) ? value as LppCategory : null;
+}
+
+export function lppBoardHref(cycle: LppCycle, category: LppCategory): string {
+  const query = new URLSearchParams();
+  if (cycle !== "day") query.set("cycle", cycle);
+  if (category !== "0") query.set("cat", category);
+  const text = query.toString();
+  return text ? `/boards/lists/lppdj?${text}` : "/boards/lists/lppdj";
+}
+
+export function lppComboLabel(cycle: LppCycle, category: LppCategory): string {
+  const cycleLabel = LPP_CYCLES.find((item) => item.id === cycle)?.label ?? cycle;
+  const categoryLabel = LPP_CATEGORIES.find((item) => item.id === category)?.label ?? category;
+  return `${cycleLabel} · ${categoryLabel}`;
+}
+
+function cell(row: Record<string, unknown>, key: string): string | null {
+  const value = row[key];
+  if (typeof value !== "string" && typeof value !== "number") return null;
+  const text = String(value).trim();
+  return text ? text : null;
+}
+
+function provided(value: string | null): string | null {
+  if (!value || ZERO_TEXT.test(value)) return null;
+  return value;
+}
+
+/** Pure integer strings use the same 万/亿 display as the other libraries. Text such as “2.9亿” stays as written. */
+function displayCount(value: string | null): string | null {
+  const text = provided(value);
+  if (!text) return null;
+  if (!/^\d+$/.test(text)) return text;
+  const n = Number(text);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  if (n >= 100_000_000) return `${trimCount(n / 100_000_000, 2)}亿`;
+  if (n >= 10_000) return `${trimCount(n / 10_000, 1)}万`;
+  return String(n);
+}
+
+function trimCount(n: number, digits: number): string {
+  return n.toFixed(digits).replace(/\.0+$/, "").replace(/(\.\d*?)0+$/, "$1");
+}
+
+function splitLabels(value: string | null): string[] {
+  if (!value) return [];
+  const out: string[] = [];
+  for (const part of value.split(/[、,，]/)) {
+    const text = part.trim();
+    if (text && !out.includes(text)) out.push(text);
+  }
+  return out;
+}
+
+function positiveInt(value: string | null): number | null {
+  if (!value || !/^\d+$/.test(value)) return null;
+  const n = Number(value);
+  return n > 0 ? n : null;
+}
+
+function rankNumber(value: string | null): number | null {
+  if (!value || !/^\d+$/.test(value)) return null;
+  const n = Number(value);
+  return n >= 1 && n <= 30 ? n : null;
+}
+
+export function httpsPoster(value: string | null): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password) return null;
+    if (/\.(?:mp4|m3u8|m4s|ts)(?:$|\?)/i.test(url.pathname)) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+function asRows(payload: unknown, dataset: string): Record<string, unknown>[] | null {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
+  const record = payload as Record<string, unknown>;
+  if (record.dataset !== dataset || !Array.isArray(record.data)) return null;
+  if (typeof record.total !== "number" || record.data.length !== record.total) return null;
+  return record.data.filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === "object" && !Array.isArray(row));
+}
+
+function parseFilter(value: string | null): { popularType: string; rankType: string; filterType: string } | null {
+  if (!value) return null;
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    const row = parsed as Record<string, unknown>;
+    return {
+      popularType: row.popularType == null ? "" : String(row.popularType),
+      rankType: row.rankType == null || row.rankType === "" ? "day" : String(row.rankType),
+      filterType: row.filterType == null || row.filterType === "" ? "0" : String(row.filterType),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function dramaFromRow(row: Record<string, unknown>): LppDrama | null {
+  const playletId = cell(row, "playletId");
+  const title = cell(row, "剧名");
+  if (!playletId || !/^\d{1,20}$/.test(playletId) || !title) return null;
+  const genres = splitLabels(cell(row, "题材"));
+  const tags = [...genres];
+  for (const tag of splitLabels(cell(row, "标签"))) if (!tags.includes(tag)) tags.push(tag);
+  return {
+    playletId,
+    id: lppPublicId(playletId),
+    title,
+    synopsis: cell(row, "简介"),
+    episodes: positiveInt(cell(row, "集数")),
+    tags,
+    genres,
+    theater: cell(row, "剧场"),
+    cover: httpsPoster(cell(row, "海报线上地址")) ?? httpsPoster(cell(row, "封面")),
+    peakHeat: displayCount(cell(row, "绿泡泡最高热度")),
+    onlineAt: cell(row, "绿泡泡上线时间"),
+    sourceName: cell(row, "绿泡泡来源"),
+    bestRankText: provided(cell(row, "绿泡泡热播榜最高排名")),
+  };
+}
+
+export function buildLppSnapshot(boardPayload: unknown, catalogPayload: unknown, fetchedAt: string): LppSnapshot | null {
+  const catalogRows = asRows(catalogPayload, "catalog");
+  const boardRows = asRows(boardPayload, "board_daily");
+  if (!catalogRows || !boardRows) return null;
+  const dramas: LppDrama[] = [];
+  const byPlaylet = new Map<string, LppDrama>();
+  for (const row of catalogRows) {
+    const drama = dramaFromRow(row);
+    if (!drama || byPlaylet.has(drama.playletId)) continue;
+    byPlaylet.set(drama.playletId, drama);
+    dramas.push(drama);
+  }
+  const ranks: LppRank[] = [];
+  for (const row of boardRows) {
+    const filter = parseFilter(cell(row, "筛选条件"));
+    if (!filter || filter.popularType !== "9") continue;
+    const cycle = parseLppCycle(filter.rankType);
+    const category = parseLppCategory(filter.filterType);
+    const period = cell(row, "日期");
+    const playletId = cell(row, "playletId");
+    const rank = rankNumber(cell(row, "排名"));
+    if (!cycle || !category || !period || !playletId || !/^\d{1,20}$/.test(playletId) || rank == null) continue;
+    const drama = byPlaylet.get(playletId);
+    const title = cell(row, "剧名") || drama?.title || playletId;
+    const tags = splitLabels(cell(row, "题材"));
+    ranks.push({
+      playletId,
+      id: lppPublicId(playletId),
+      title,
+      rank,
+      heatText: provided(cell(row, "热度原文")) ?? displayCount(cell(row, "热度")),
+      period,
+      cycle,
+      category,
+      tags: tags.length ? tags : drama?.tags ?? [],
+      theater: cell(row, "剧场") ?? drama?.theater ?? null,
+    });
+  }
+  return { fetchedAt, sourceUrl: LPP_SOURCE_URL, dramas, ranks };
+}
+
+export function latestPeriod(snapshot: LppSnapshot, cycle: LppCycle, category: LppCategory): string | null {
+  let latest = "";
+  for (const row of snapshot.ranks) {
+    if (row.cycle === cycle && row.category === category && row.period > latest) latest = row.period;
+  }
+  return latest || null;
+}
+
+function dramaMap(snapshot: LppSnapshot): Map<string, LppDrama> {
+  return new Map(snapshot.dramas.map((drama) => [drama.playletId, drama]));
+}
+
+export function lppListPayload(snapshot: LppSnapshot, cycle: LppCycle, category: LppCategory) {
+  const period = latestPeriod(snapshot, cycle, category);
+  const dramas = dramaMap(snapshot);
+  const rows = snapshot.ranks
+    .filter((row) => row.cycle === cycle && row.category === category && row.period === period)
+    .sort((a, b) => a.rank - b.rank || a.playletId.localeCompare(b.playletId))
+    .filter((row, index, list) => list.findIndex((item) => item.playletId === row.playletId) === index)
+    .map((row) => {
+      const drama = dramas.get(row.playletId);
+      return {
+        id: row.id,
+        rank: row.rank,
+        title: row.title,
+        heatText: row.heatText,
+        tags: row.tags,
+        cover: drama?.cover ?? null,
+        episodes: drama?.episodes ?? null,
+        theater: row.theater,
+      };
+    });
+  return {
+    ok: true as const,
+    platform: "lppdj" as const,
+    fetchedAt: snapshot.fetchedAt,
+    sourceUrl: snapshot.sourceUrl,
+    date: period,
+    prev_date: null,
+    board: {
+      id: "lppdj",
+      label: "绿泡泡短剧榜",
+      date: period,
+      prev_date: null,
+      cycle,
+      category,
+      period,
+      ranked: true,
+      rows,
+      dropped: [] as Array<{ id?: string; title: string }>,
+      summary: { count: rows.length },
+    },
+    boardIds: [] as Array<{ id: string; label: string; count: number }>,
+    empty: rows.length === 0,
+  };
+}
+
+export function lppLibraryPayload(snapshot: LppSnapshot, q: string, category: string, page: number) {
+  const counts = new Map<string, number>();
+  for (const drama of snapshot.dramas) {
+    for (const genre of drama.genres) counts.set(genre, (counts.get(genre) ?? 0) + 1);
+  }
+  const categories = [...counts.keys()];
+  const selected = categories.includes(category) ? category : "";
+  let items = snapshot.dramas;
+  if (selected) items = items.filter((drama) => drama.genres.includes(selected));
+  const query = q.trim();
+  if (query) {
+    items = items.filter((drama) => drama.title.includes(query) || drama.playletId.includes(query) || drama.tags.some((tag) => tag.includes(query)) || (drama.theater ?? "").includes(query));
+  }
+  const pages = Math.max(1, Math.ceil(items.length / PAGE_SIZE) || 1);
+  const current = Math.min(Math.max(1, page), pages);
+  const start = (current - 1) * PAGE_SIZE;
+  return {
+    ok: true as const,
+    platform: "lppdj" as const,
+    fetchedAt: snapshot.fetchedAt,
+    sourceUrl: snapshot.sourceUrl,
+    q: query,
+    category: selected,
+    categories: categories.map((name) => ({ name, count: counts.get(name) ?? 0 })),
+    page: current,
+    size: PAGE_SIZE,
+    total: items.length,
+    pages,
+    items: items.slice(start, start + PAGE_SIZE).map((drama) => ({
+      id: drama.id,
+      title: drama.title,
+      tags: drama.tags,
+      cover: drama.cover,
+      heatText: drama.peakHeat,
+      episodes: drama.episodes,
+      externalId: drama.playletId,
+    })),
+  };
+}
+
+function placements(snapshot: LppSnapshot, playletId: string) {
+  return LPP_CYCLES.flatMap((cycle) => LPP_CATEGORIES.map((category) => {
+    const period = latestPeriod(snapshot, cycle.id, category.id);
+    const row = period
+      ? snapshot.ranks.find((item) => item.playletId === playletId && item.cycle === cycle.id && item.category === category.id && item.period === period)
+      : undefined;
+    return {
+      label: lppComboLabel(cycle.id, category.id),
+      period,
+      rank: row?.rank ?? null,
+      heatText: row?.heatText ?? null,
+      href: lppBoardHref(cycle.id, category.id),
+    };
+  }));
+}
+
+export function lppDramaPayload(snapshot: LppSnapshot, playletId: string) {
+  const drama = dramaMap(snapshot).get(playletId);
+  if (!drama) return null;
+  const chart = placements(snapshot, playletId);
+  const listed = chart.filter((row) => row.rank != null);
+  const bits: string[] = [];
+  if (drama.episodes != null) bits.push(`${drama.episodes} 集`);
+  if (drama.onlineAt && /^\d{4}-\d{2}-\d{2}/.test(drama.onlineAt)) bits.push(`${drama.onlineAt.slice(0, 10)} 上线`);
+  const profile: string[] = [];
+  if (bits.length) profile.push(`${bits.join("，")}。`);
+  profile.push("当期平台绿泡泡。");
+  if (listed.length) {
+    const shown = listed.slice(0, 3).map((row) => `${row.label}第 ${row.rank} 名`);
+    const extra = listed.length - 3;
+    profile.push(extra > 0 ? `${shown.join("，")}，另有 ${extra} 个分榜见下方榜单记录。` : `${shown.join("，")}。`);
+  } else profile.push("当期热榜没有这部剧的名次。");
+  const related = snapshot.dramas
+    .filter((other) => other.playletId !== drama.playletId && other.genres.some((genre) => drama.genres.includes(genre)))
+    .slice(0, 6)
+    .map((other) => ({ id: other.id, title: other.title, reason: "tag" as const, poster: other.cover }));
+  const day = latestPeriod(snapshot, "day", "0");
+  const fields = [
+    drama.peakHeat ? { label: "最高热度", value: drama.peakHeat } : null,
+    drama.episodes != null ? { label: "集数", value: String(drama.episodes) } : null,
+    drama.onlineAt ? { label: "上线时间", value: drama.onlineAt } : null,
+    drama.bestRankText ? { label: "最高排名", value: /^\d+$/.test(drama.bestRankText) ? `第 ${drama.bestRankText} 名` : drama.bestRankText } : null,
+  ].filter((row): row is { label: string; value: string } => row != null);
+  return {
+    id: drama.id,
+    title: drama.title,
+    url: null,
+    watch_url: null,
+    kind: null,
+    meta: {
+      tags: drama.tags,
+      synopsis: drama.synopsis,
+      cover: drama.cover,
+      episodes: drama.episodes,
+      first_visible: drama.onlineAt && /^\d{4}-\d{2}-\d{2}/.test(drama.onlineAt) ? drama.onlineAt.slice(0, 10) : null,
+      last_seen: day,
+    },
+    best_ranks: {},
+    ranks: {},
+    metrics: { heat: null, fav: null, like: null, rating: null },
+    latest: {},
+    points: [],
+    credits: [],
+    related,
+    platform: "lppdj" as const,
+    date: day,
+    fields,
+    chart,
+    profileText: profile.join(""),
+    movementText: "每种组合只采用文件里已采集的最新一期，没有上一期名次，不推算涨幅。",
+    externalId: drama.playletId,
+    theater: drama.theater,
+    sourceName: drama.sourceName,
+    peakHeat: drama.peakHeat,
+  };
+}
+
+export function lppAboutPlatform(result: LppLoad) {
+  if (!result.ok) {
+    return {
+      id: "lppdj",
+      name: "绿泡泡",
+      source: "读取 lidod.com 公开的 board_daily.json 与 catalog.json。",
+      coverage: "暂时没有读到绿泡泡数据，覆盖范围不补。",
+      metrics: "名次、热度和海报只展示文件里已有的值。空值不写成 0。",
+      latestDate: null,
+      fetchedAt: result.fetchedAt,
+      tracked: null,
+    };
+  }
+  const day = latestPeriod(result.data, "day", "0");
+  return {
+    id: "lppdj",
+    name: "绿泡泡",
+    source: "读取 lidod.com 公开的 board_daily.json 与 catalog.json。打开页面时拉取，不写入已有榜单快照，也不改定时任务。",
+    coverage: `剧库 ${result.data.dramas.length} 部。热榜为日榜、周榜、月榜，各分全部、真人、AI，取文件中已采集的最新一期第 1–30 名。`,
+    metrics: "当期热度优先用热度原文。剧库最高热度单独展示，不和榜期热度混用。空值不写成 0。没有 https 海报就不放海报。资料里没有可核对的观看链接，页面不提供观看按钮。",
+    latestDate: day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : null,
+    fetchedAt: result.fetchedAt,
+    tracked: null,
+  };
+}
+
+async function defaultGet(url: string): Promise<{ status: number; body: string }> {
+  const response = await guardedFetch(url, { timeoutMs: 20_000, maxBytes: 8 * 1024 * 1024, headers: { accept: "application/json" } });
+  return { status: response.status, body: response.text() };
+}
+
+export async function loadLppdj(): Promise<LppLoad> {
+  const now = Date.now();
+  if (cache) {
+    const ttl = cache.result.ok ? SUCCESS_TTL_MS : ERROR_TTL_MS;
+    if (now - cache.at < ttl) return cache.result;
+  }
+  const fetchedAt = new Date().toISOString();
+  const get = injected ?? defaultGet;
+  try {
+    const [board, catalog] = await Promise.all([get(LPP_BOARD_URL), get(LPP_CATALOG_URL)]);
+    if (board.status !== 200 || catalog.status !== 200) {
+      const result: LppLoad = { ok: false, reason: "upstream_unavailable", message: "绿泡泡榜单没有返回数据", fetchedAt, sourceUrl: LPP_SOURCE_URL };
+      if (cache?.result.ok) return cache.result;
+      cache = { at: now, result };
+      return result;
+    }
+    const data = buildLppSnapshot(JSON.parse(board.body) as unknown, JSON.parse(catalog.body) as unknown, fetchedAt);
+    if (!data) {
+      const result: LppLoad = { ok: false, reason: "invalid", message: "绿泡泡榜单的数据格式对不上", fetchedAt, sourceUrl: LPP_SOURCE_URL };
+      if (cache?.result.ok) return cache.result;
+      cache = { at: now, result };
+      return result;
+    }
+    const result: LppLoad = { ok: true, fetchedAt, sourceUrl: LPP_SOURCE_URL, data };
+    cache = { at: now, result };
+    return result;
+  } catch (error) {
+    const result: LppLoad = {
+      ok: false,
+      reason: "upstream_unavailable",
+      message: error instanceof Error ? error.message.slice(0, 200) : "无法读取绿泡泡榜单",
+      fetchedAt,
+      sourceUrl: LPP_SOURCE_URL,
+    };
+    if (cache?.result.ok) return cache.result;
+    cache = { at: now, result };
+    return result;
+  }
+}

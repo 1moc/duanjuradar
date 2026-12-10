@@ -1,0 +1,164 @@
+// 绿泡泡热榜九种组合、剧库全量、缺值不补 0。夹具在测试里生成，不访问 lidod.com。
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  buildLppSnapshot, latestPeriod, lppBoardHref, lppDramaPayload, lppLibraryPayload, lppListPayload, parseLppId,
+} from "../backend/lppdj.ts";
+
+function boardRow(partial: Record<string, string>) {
+  return {
+    日期: "2026-12-09",
+    分榜: "热榜 · 日榜",
+    筛选条件: JSON.stringify({ filterType: "0", popularType: "9", rankType: "day" }),
+    排名: "1",
+    playletId: "1001",
+    剧名: "日榜剧",
+    热度: "290000000",
+    热度原文: "2.9亿",
+    题材: "都市",
+    剧场: "午时剧场",
+    ...partial,
+  };
+}
+
+function catalogRow(partial: Record<string, string>) {
+  return {
+    playletId: "1001",
+    剧名: "日榜剧",
+    剧场: "午时剧场",
+    集数: "42",
+    题材: "都市、家庭",
+    标签: "女频",
+    封面: "https://www.lidod.com/lppdj/img/1001.jpg",
+    简介: "一部有简介的剧。",
+    详情状态: "已获取",
+    海报线上地址: "https://www.lidod.com/lppdj/img/1001.jpg",
+    绿泡泡最高热度: "3.3亿",
+    绿泡泡上线时间: "2026-11-02",
+    绿泡泡来源: "午时剧场",
+    绿泡泡热播榜最高排名: "4",
+    ...partial,
+  };
+}
+
+function dataset(name: string, data: unknown[]) {
+  return { dataset: name, total: data.length, data };
+}
+
+function sample() {
+  const board = [
+    boardRow({}),
+    boardRow({ 日期: "2026-12-08", 排名: "2", playletId: "1002", 剧名: "旧日榜", 热度原文: "1亿" }),
+    boardRow({ 排名: "31", playletId: "1003", 剧名: "超出前三十" }),
+    boardRow({ 排名: "", playletId: "1004", 剧名: "没有名次", 热度原文: "", 热度: "" }),
+    boardRow({
+      日期: "2026-11-30 ~ 2026-12-06",
+      筛选条件: JSON.stringify({ filterType: "1", popularType: "9", rankType: "week" }),
+      playletId: "2001",
+      剧名: "周榜真人",
+      热度原文: "",
+      热度: "0",
+    }),
+    boardRow({
+      日期: "2026-11-23 ~ 2026-11-29",
+      筛选条件: JSON.stringify({ filterType: "1", popularType: "9", rankType: "week" }),
+      排名: "5",
+      playletId: "2002",
+      剧名: "更早的周榜",
+    }),
+    boardRow({
+      日期: "2026-11",
+      筛选条件: JSON.stringify({ filterType: "2", popularType: "9", rankType: "month" }),
+      playletId: "3001",
+      剧名: "月榜AI",
+      热度原文: "7.3亿",
+    }),
+    boardRow({
+      日期: "2026-12-10",
+      筛选条件: JSON.stringify({ popularType: "3" }),
+      playletId: "9001",
+      剧名: "不是热榜",
+    }),
+  ];
+  const catalog = [
+    catalogRow({}),
+    catalogRow({
+      playletId: "2001",
+      剧名: "周榜真人",
+      海报线上地址: "http://www.lidod.com/lppdj/img/2001.jpg",
+      封面: "http://www.lidod.com/lppdj/img/2001b.jpg",
+      简介: "",
+      集数: "0",
+      绿泡泡最高热度: "0",
+      绿泡泡上线时间: "",
+      绿泡泡热播榜最高排名: "0",
+      题材: "逆袭",
+      标签: "",
+    }),
+    catalogRow({ playletId: "4001", 剧名: "只在剧库", 题材: "家庭", 标签: "亲情", 绿泡泡最高热度: "333439067" }),
+  ];
+  const snapshot = buildLppSnapshot(dataset("board_daily", board), dataset("catalog", catalog), "2026-12-10T03:00:00.000Z");
+  assert.ok(snapshot);
+  return snapshot;
+}
+
+test("hot boards keep the latest collected issue and ranks 1 through 30", () => {
+  const snapshot = sample();
+  assert.equal(latestPeriod(snapshot, "day", "0"), "2026-12-09");
+  assert.equal(latestPeriod(snapshot, "week", "1"), "2026-11-30 ~ 2026-12-06");
+  assert.equal(latestPeriod(snapshot, "month", "2"), "2026-11");
+  const day = lppListPayload(snapshot, "day", "0");
+  assert.equal(day.board.label, "绿泡泡短剧榜");
+  assert.equal(day.board.rows.length, 1);
+  assert.equal(day.board.rows[0]?.rank, 1);
+  assert.equal(day.board.rows[0]?.title, "日榜剧");
+  assert.equal(day.board.rows[0]?.heatText, "2.9亿");
+  assert.equal(day.board.rows[0]?.cover, "https://www.lidod.com/lppdj/img/1001.jpg");
+  assert.equal(day.board.rows[0]?.episodes, 42);
+  assert.equal(day.board.rows.some((row) => row.title === "旧日榜" || row.title === "超出前三十" || row.title === "不是热榜"), false);
+  const week = lppListPayload(snapshot, "week", "1");
+  assert.equal(week.board.rows.length, 1);
+  assert.equal(week.board.rows[0]?.title, "周榜真人");
+  assert.equal(week.board.rows[0]?.heatText, null);
+  assert.equal(week.board.rows[0]?.cover, null);
+  assert.equal(JSON.stringify(week).includes("\"heat\":0"), false);
+  assert.equal(lppListPayload(snapshot, "month", "0").empty, true);
+  assert.equal(lppBoardHref("day", "0"), "/boards/lists/lppdj");
+  assert.equal(lppBoardHref("week", "1"), "/boards/lists/lppdj?cycle=week&cat=1");
+});
+
+test("the library keeps every catalog drama and the detail page only shows real fields", () => {
+  const snapshot = sample();
+  const library = lppLibraryPayload(snapshot, "", "", 1);
+  assert.equal(library.total, 3);
+  assert.deepEqual(library.items.map((item) => item.title), ["日榜剧", "周榜真人", "只在剧库"]);
+  assert.equal(library.items[0]?.heatText, "3.3亿");
+  assert.equal(library.items[2]?.heatText, "3.33亿");
+  assert.equal(library.items[1]?.heatText, null);
+  assert.equal(library.items[1]?.cover, null);
+  assert.equal(library.items[1]?.episodes, null);
+  const family = lppLibraryPayload(snapshot, "", "家庭", 1);
+  assert.deepEqual(family.items.map((item) => item.title), ["日榜剧", "只在剧库"]);
+  const found = lppLibraryPayload(snapshot, "只在剧库", "", 1);
+  assert.equal(found.total, 1);
+  const detail = lppDramaPayload(snapshot, "1001");
+  assert.ok(detail);
+  assert.equal(detail.watch_url, null);
+  assert.equal(detail.url, null);
+  assert.equal(detail.chart.length, 9);
+  assert.equal(detail.chart[0]?.rank, 1);
+  assert.equal(detail.chart[0]?.heatText, "2.9亿");
+  assert.equal(detail.fields.some((field) => field.value === "0"), false);
+  assert.match(detail.profileText, /42 集/);
+  assert.match(detail.profileText, /绿泡泡/);
+  assert.doesNotMatch(detail.profileText, /微信短剧/);
+  assert.equal(lppDramaPayload(snapshot, "9999"), null);
+  assert.equal(parseLppId("lp.1001"), "1001");
+  assert.equal(parseLppId("1001"), null);
+  assert.equal(parseLppId("hm.1001"), null);
+});
+
+test("a mismatched dataset is rejected instead of being shown as a board", () => {
+  assert.equal(buildLppSnapshot({ dataset: "board_daily", total: 0, data: [] }, { dataset: "other", total: 0, data: [] }, "2026-12-10T00:00:00.000Z"), null);
+  assert.equal(buildLppSnapshot({ dataset: "board_daily", total: 1, data: [] }, { dataset: "catalog", total: 0, data: [] }, "2026-12-10T00:00:00.000Z"), null);
+});

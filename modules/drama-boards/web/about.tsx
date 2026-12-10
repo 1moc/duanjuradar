@@ -46,11 +46,11 @@ export async function loader({ request }: { request: Request }) {
 export function meta() {
   return pageMeta({
     title: "数据说明 · 短剧榜单",
-    description: "红果、抖音、河马、西饭公开快照的来源、覆盖、指标和最近成功快照。红果捆绑快照若在，会标明初始基准。本栏目不是实时排行。",
+    description: "红果、抖音、河马、西饭、绿泡泡公开数据的来源、覆盖、指标和最近读取结果。红果捆绑快照若在，会标明初始基准。本栏目不是实时排行。",
     path: "/boards/about",
     keywords: SEO_KEYWORDS.boards,
     jsonLd: [
-      webPageLd({ path: "/boards/about", name: "数据说明 · 短剧榜单", description: "红果、抖音、河马、西饭公开快照的来源、覆盖、指标和最近成功快照。红果捆绑快照若在，会标明初始基准。本栏目不是实时排行。", keywords: SEO_KEYWORDS.boards }),
+      webPageLd({ path: "/boards/about", name: "数据说明 · 短剧榜单", description: "红果、抖音、河马、西饭、绿泡泡公开数据的来源、覆盖、指标和最近读取结果。红果捆绑快照若在，会标明初始基准。本栏目不是实时排行。", keywords: SEO_KEYWORDS.boards }),
       breadcrumbLd([{ name: SITE.name, path: "/" }, { name: "短剧榜单", path: "/boards" }, { name: "数据说明", path: "/boards/about" }]),
     ],
   });

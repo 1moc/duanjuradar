@@ -30,6 +30,7 @@ const part: AgentPart = {
       ["/api/drama-boards/lists?board=douyin", "抖音榜。list=hot 热剧榜（默认）、new 新剧榜、suggest 推荐榜、topic 专题榜（再加 topic=专题名）。热剧榜和新剧榜有官方名次；推荐榜和专题榜按来源顺序，不排名。", "最快 1 分钟一次"],
       ["/api/drama-boards/lists?board=hema", "河马公开栏目。col=栏目名，不传则是来源里的第一个栏目。按来源顺序，不排名。", "最快 1 分钟一次"],
       ["/api/drama-boards/lists?board=xifan", "西饭公开栏目。genre=题材，不传则是第一个题材。按来源顺序，不排名。", "最快 1 分钟一次"],
+      ["/api/drama-boards/lists?board=lppdj", "绿泡泡热榜。cycle=day|week|month，cat=0 全部、1 真人、2 AI。取已采集的最新一期第 1–30 名。热度优先用热度原文。", "最快 1 分钟一次"],
     ],
   },
 };

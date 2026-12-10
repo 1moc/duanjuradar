@@ -14,6 +14,7 @@ import {
   hemaDramaPayload, hemaLibraryPayload, hemaListPayload, loadHemaCatalog, loadXifanCatalog, parsePartnerId,
   xifanDramaPayload, xifanLibraryPayload, xifanListPayload,
 } from "./backend/partners.ts";
+import { lppAboutPlatform, lppDramaPayload, lppLibraryPayload, lppListPayload, loadLppdj, parseLppCategory, parseLppCycle, parseLppId } from "./backend/lppdj.ts";
 import { beijingDate } from "@aihot/contracts/time";
 import { siteUrl } from "@aihot/backend/publication/links";
 import { boardsAbility, registerBoardsFeed } from "./backend/agent-boards.ts";
@@ -85,6 +86,7 @@ export default defineServerModule({
       const board = String((req.query as { board?: string }).board || "hot");
       if (board === "douyin") return replyDouyinList(req, reply);
       if (board === "hema" || board === "xifan") return replyPartnerList(reply, board, req.query as { col?: string; genre?: string; i?: string });
+      if (board === "lppdj") return replyLppList(reply, req.query as { cycle?: string; cat?: string });
       if (!isBoardId(board)) return reply.code(400).send({ ok: false, reason: "not_found", message: "未知的榜单" });
       const result = await loadBoards();
       if (!result.ok) {
@@ -162,6 +164,7 @@ export default defineServerModule({
       const page = Math.max(1, Number((req.query as { page?: string }).page) || 1);
       const platform = String((req.query as { platform?: string }).platform || "");
       if (platform === "douyin") return replyDouyinLibrary(reply, q, page);
+      if (platform === "lppdj") return replyLppLibrary(reply, q, String((req.query as { cat?: string }).cat || ""), page);
       if (platform === "hema" || platform === "xifan") {
         return replyPartnerLibrary(reply, platform, q, String((req.query as { cat?: string }).cat || ""), page);
       }
@@ -178,6 +181,8 @@ export default defineServerModule({
 
     app.get("/api/drama-boards/dramas/:id", async (req, reply) => {
       const id = String((req.params as { id: string }).id || "").slice(0, 160);
+      const lppId = parseLppId(id);
+      if (lppId) return replyLppDrama(reply, lppId);
       const partner = parsePartnerId(id);
       if (partner) return replyPartnerDrama(reply, partner);
       const result = loadDrama(id);
@@ -283,7 +288,9 @@ export default defineServerModule({
     });
 
     app.get("/api/drama-boards/about", async (_req, reply) => {
-      return reply.header("cache-control", "public, max-age=300, s-maxage=300").send(aboutPayload());
+      const about = aboutPayload();
+      const lpp = lppAboutPlatform(await loadLppdj());
+      return reply.header("cache-control", "public, max-age=300, s-maxage=300").send({ ...about, platforms: [...about.platforms, lpp] });
     });
   },
   sitemap: {
@@ -301,6 +308,8 @@ export default defineServerModule({
         { loc: "/boards/lists/xifan", changefreq: "daily" as const, priority: 0.5 },
         { loc: "/boards/library/hema", changefreq: "daily" as const, priority: 0.4 },
         { loc: "/boards/library/xifan", changefreq: "daily" as const, priority: 0.4 },
+        { loc: "/boards/lists/lppdj", changefreq: "daily" as const, priority: 0.5 },
+        { loc: "/boards/library/lppdj", changefreq: "daily" as const, priority: 0.4 },
         { loc: "/boards/journal/archive", changefreq: "daily" as const, priority: 0.4 },
         { loc: "/boards/actors", changefreq: "daily" as const, priority: 0.5 },
         { loc: "/boards/movers", changefreq: "daily" as const, priority: 0.5 },
@@ -331,6 +340,8 @@ export default defineServerModule({
       "/boards/library/douyin 抖音剧库（推荐首屏与专题去重，不是全平台剧库）",
       "/boards/library/hema 河马剧库（已抓取剧目，按来源题材）",
       "/boards/library/xifan 西饭剧库（已抓取剧目，按叶子题材，保留 source 与 duanjuId）",
+      "/boards/lists/lppdj 绿泡泡短剧榜：日榜、周榜、月榜，再分全部、真人、AI，取已采集的最新一期第 1–30 名",
+      "/boards/library/lppdj 绿泡泡短剧库（catalog 全部剧目）",
       "/boards/actors 演员榜",
       "/boards/movers 飙升与下滑",
       "/boards/potential 潜力新剧",
@@ -343,7 +354,7 @@ export default defineServerModule({
       "/feed/boards.xml 短剧榜单 RSS：每个平台每个榜单每天一条，正文为前 10 部；不排名的榜按来源顺序",
     ],
     api: [
-      `- [公开 API · 短剧榜单](${siteUrl("/api/drama-boards/lists")}): 已发布的红果、抖音、河马、西饭榜单。board=hot|real|ai|comic|douyin|hema|xifan；抖音再加 list=hot|new|suggest|topic 和 topic，河马加 col，西饭加 genre。路径不是 /api/v1，也不在 openapi-v1.json。缺失指标保持缺失；推荐榜、专题榜、河马和西饭不排名。`,
+      `- [公开 API · 短剧榜单](${siteUrl("/api/drama-boards/lists")}): 已发布的红果、抖音、河马、西饭榜单，以及打开页面时读取的绿泡泡热榜。board=hot|real|ai|comic|douyin|hema|xifan|lppdj；抖音再加 list=hot|new|suggest|topic 和 topic，河马加 col，西饭加 genre，绿泡泡加 cycle=day|week|month 和 cat=0|1|2。路径不是 /api/v1，也不在 openapi-v1.json。缺失指标保持缺失；推荐榜、专题榜、河马和西饭不排名。`,
     ],
   }),
   agent: {
@@ -353,6 +364,7 @@ export default defineServerModule({
       { ask: "抖音热剧榜现在有哪些剧", where: "/boards/lists/douyin" },
       { ask: "河马短剧推荐榜有哪些剧", where: "/boards/lists/hema" },
       { ask: "西饭短剧都市题材有哪些剧", where: "/boards/lists/xifan" },
+      { ask: "绿泡泡短剧榜今天有哪些剧", where: "/boards/lists/lppdj" },
       { ask: "抖音推荐榜现在有哪些剧", where: "/boards/lists/douyin?list=suggest" },
       { ask: "抖音分类现在有哪些专题", where: "/boards/lists/douyin?list=topic" },
     ],
@@ -556,6 +568,42 @@ function replyPartnerDrama(reply: { header: (k: string, v: string) => { code: (n
   }
   return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({
     ok: true, fetchedAt: snap.fetchedAt, sourceUrl: snap.sourceUrl, ...xifanDramaPayload(snap.data, show), attribution: ATTRIBUTION, source: DEFAULT_SOURCE,
+  });
+}
+
+async function replyLppList(reply: { header: (k: string, v: string) => { send: (b: unknown) => unknown } }, query: { cycle?: string; cat?: string }) {
+  const cycle = parseLppCycle(String(query.cycle || "day"));
+  const category = parseLppCategory(String(query.cat || "0"));
+  const snap = await loadLppdj();
+  if (!snap.ok) return reply.header("cache-control", "public, max-age=30").send({ ...snap, attribution: ATTRIBUTION, source: DEFAULT_SOURCE });
+  if (!cycle || !category) {
+    return reply.header("cache-control", "public, max-age=30").send({
+      ok: false, reason: "not_found", message: "没有这个绿泡泡榜单组合", fetchedAt: snap.fetchedAt, sourceUrl: snap.sourceUrl,
+      attribution: ATTRIBUTION, source: DEFAULT_SOURCE,
+    });
+  }
+  return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({
+    ...lppListPayload(snap.data, cycle, category), attribution: ATTRIBUTION, source: DEFAULT_SOURCE,
+  });
+}
+
+async function replyLppLibrary(reply: { header: (k: string, v: string) => { send: (b: unknown) => unknown } }, q: string, category: string, page: number) {
+  const snap = await loadLppdj();
+  if (!snap.ok) return reply.header("cache-control", "public, max-age=30").send({ ...snap, attribution: ATTRIBUTION, source: DEFAULT_SOURCE });
+  return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({
+    ...lppLibraryPayload(snap.data, q, category, page), attribution: ATTRIBUTION, source: DEFAULT_SOURCE,
+  });
+}
+
+async function replyLppDrama(reply: { header: (k: string, v: string) => { code: (n: number) => { send: (b: unknown) => unknown }; send: (b: unknown) => unknown }; code: (n: number) => { header: (k: string, v: string) => { send: (b: unknown) => unknown } } }, playletId: string) {
+  const snap = await loadLppdj();
+  const drama = snap.ok ? lppDramaPayload(snap.data, playletId) : null;
+  if (!snap.ok || !drama) {
+    const missing = snap.ok ? { ok: false as const, reason: "not_found" as const, message: "剧目不在绿泡泡剧库里", fetchedAt: snap.fetchedAt, sourceUrl: snap.sourceUrl } : snap;
+    return reply.code(snap.ok ? 404 : 200).header("cache-control", "public, max-age=30").send({ ...missing, attribution: ATTRIBUTION, source: DEFAULT_SOURCE });
+  }
+  return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({
+    ok: true, fetchedAt: snap.fetchedAt, sourceUrl: snap.sourceUrl, ...drama, attribution: ATTRIBUTION, source: DEFAULT_SOURCE,
   });
 }
 

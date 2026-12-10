@@ -1,7 +1,7 @@
 // Charts module: parse published JSON, cache, HTTP 200 on success/empty/error,
 // nav labels and wiring, and no live network during tests.
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, afterEach, before, test } from "node:test";
@@ -32,6 +32,8 @@ import {
   type JsonGetter,
 } from "../backend/client.ts";
 import { formatDelta, formatHeat, ATTRIBUTION, EDITION_ATTRIBUTION } from "../backend/format.ts";
+import { aboutPlatformHref, boardJournalDayPath, describePlatforms, dramaProfileText, hongguoDayPage, latestSnapshotLabel } from "../geo-facts.ts";
+import { catalogStampTotals, readCatalogStamp, resetCatalogStamps } from "../backend/catalog-stamp.ts";
 import { editionPublicDir, editionStatus } from "../backend/edition.ts";
 import { buildDouyinSnapshot, clearDouyinCache, matchDramaTitle, normalizeDramaTitle, officialDouyinShareUrl, readDouyinStore, setDouyinGetter } from "../backend/douyin.ts";
 
@@ -692,6 +694,197 @@ test("douyin lists page serves hot, new, suggestion and official topics without 
   assert.match(lists, /ranked && row\.rank != null && row\.rank > 0/);
   assert.doesNotMatch(lists, /六月好剧安利|热烈浪漫夏日剧场/);
   assert.match(journal, /DouyinJournalBoards/);
+});
+
+test("board journal day links use the snapshot date and do not invent one", () => {
+  assert.equal(boardJournalDayPath("2026-12-10"), "/boards/journal/day-2026-12-10");
+  assert.equal(boardJournalDayPath("2026-12-10T00:00:00Z"), null);
+  assert.equal(boardJournalDayPath(""), null);
+  assert.equal(boardJournalDayPath(null), null);
+  assert.equal(aboutPlatformHref("hongguo"), "/boards/about#hongguo");
+  assert.equal(aboutPlatformHref("douyin"), "/boards/about#douyin");
+  assert.equal(aboutPlatformHref("hema"), "/boards/about#hema");
+  assert.equal(aboutPlatformHref("xifan"), "/boards/about#xifan");
+  assert.equal(latestSnapshotLabel(null), "最近成功快照：未公布");
+  assert.equal(latestSnapshotLabel("not-a-date"), "最近成功快照：未公布");
+});
+
+test("hongguo day brief is built from the matching snapshot and does not borrow another day", () => {
+  const snapshot = {
+    date: "2026-03-02",
+    prev_date: "2026-03-01",
+    boards: [
+      {
+        id: "hot",
+        label: "热播榜",
+        date: "2026-03-02",
+        prev_date: "2026-03-01",
+        rows: [
+          { title: "甲剧", rank: 1, delta: 0, badge: null },
+          { title: "乙剧", rank: 62, delta: 24, badge: null },
+          { title: "丙剧", rank: 8, delta: null, badge: "new" },
+        ],
+      },
+      {
+        id: "ai",
+        label: "AI剧热播榜",
+        date: "2026-03-02",
+        prev_date: "2026-03-01",
+        rows: [{ title: "丁剧", rank: 1, delta: null, badge: "new" }],
+      },
+    ],
+  };
+  const facts = hongguoDayPage(snapshot, "2026-03-02");
+  assert.ok(facts);
+  assert.match(facts.heading, /2026-03-02/);
+  assert.match(facts.heading, /红果短剧/);
+  assert.match(facts.heading, /热播榜/);
+  assert.match(facts.heading, /AI剧热播榜/);
+  assert.match(facts.lead, /比较日期为 2026-03-01 与 2026-03-02/);
+  assert.match(facts.lead, /热播榜榜首是《甲剧》，第 1 名/);
+  assert.match(facts.lead, /本期第 62 名/);
+  assert.match(facts.lead, /上升 24 位/);
+  assert.match(facts.lead, /不换算上一期名次/);
+  assert.doesNotMatch(facts.lead, /留榜 2 部/);
+  assert.doesNotMatch(facts.lead, /86/);
+  assert.equal(facts.boards.length, 2);
+  assert.match(facts.boards[0]!.text, /留榜 2 部/);
+  assert.match(facts.boards[1]!.text, /没有可比较的留榜条目/);
+  const archived = hongguoDayPage(snapshot, "2026-03-01", {
+    date: "2026-03-01",
+    headline: "戊剧登顶综合榜",
+    deck: "2026-03-01 综合榜换入 3 部，《戊剧》位列第一。",
+  });
+  assert.ok(archived);
+  assert.match(archived.heading, /2026-03-01 红果短剧综合榜日报/);
+  assert.match(archived.lead, /戊剧/);
+  assert.match(archived.lead, /平台红果短剧/);
+  assert.doesNotMatch(archived.lead, /甲剧|乙剧|丁剧|不一致/);
+  assert.equal(archived.boards.length, 0);
+  const missingDay = hongguoDayPage(snapshot, "2026-03-01");
+  assert.match(missingDay!.lead, /没有归档快照/);
+  assert.doesNotMatch(missingDay!.lead, /甲剧|乙剧|丁剧/);
+  assert.match(hongguoDayPage(null, "2026-03-02")!.lead, /没有归档快照/);
+});
+
+test("drama rank text shows consecutive snapshots and does not backfill a missing previous rank", () => {
+  const text = dramaProfileText({
+    platform: "hongguo",
+    episodes: 59,
+    launchedOn: "2026-12-07",
+    snapshotDate: "2026-12-10",
+    ranks: { hot: 26, ai: 6 },
+    points: [
+      { date: "2026-12-09", ranks: { ai: 61 } },
+      { date: "2026-12-10", ranks: { ai: 6, hot: 26 } },
+    ],
+    deltas: { ai: 55 },
+  });
+  assert.match(text.profile, /59 集/);
+  assert.match(text.profile, /2026-12-07 上线/);
+  assert.match(text.profile, /当期平台红果短剧/);
+  assert.match(text.profile, /综合热播榜第 26 名/);
+  assert.match(text.profile, /AI 剧榜第 6 名/);
+  assert.match(text.movement, /AI 剧榜有连续可比快照：2026-12-09 第 61 名，2026-12-10 第 6 名/);
+  assert.match(text.movement, /上升 55 位/);
+  assert.match(text.movement, /综合热播榜只有 2026-12-10 第 26 名/);
+  assert.match(text.movement, /不推算涨幅/);
+  assert.doesNotMatch(text.movement, /综合热播榜有连续/);
+  assert.doesNotMatch(text.movement, /综合热播榜只有 2026-12-10 第 26 名。当期快照给出的名次差/);
+  assert.doesNotMatch(`${text.profile}${text.movement}`, /第 0 名/);
+  const deltaOnly = dramaProfileText({
+    platform: "hongguo",
+    ranks: { hot: 4 },
+    points: [],
+    deltas: { hot: 3 },
+    snapshotDate: "2026-04-01",
+  });
+  assert.match(deltaOnly.movement, /来源是本期差值/);
+  assert.match(deltaOnly.movement, /不反推/);
+  assert.doesNotMatch(deltaOnly.movement, /上一期第/);
+  const missing = dramaProfileText({ platform: "hongguo", ranks: {}, points: [], deltas: {} });
+  assert.match(missing.profile, /没有名次/);
+  assert.equal(missing.movement, "");
+  assert.doesNotMatch(`${missing.profile}${missing.movement}`, /0/);
+  const partner = dramaProfileText({ platform: "hema", episodes: 12, ranks: {} });
+  assert.match(partner.profile, /没有官方名次/);
+  assert.match(partner.movement, /不推算涨幅/);
+});
+
+test("about facts label the bundled date as the baseline and leave unread platforms unpublished", () => {
+  const facts = describePlatforms({
+    baseline: { date: "2026-11-20", generatedAt: "2026-11-21T06:48:14Z", historyDays: 39 },
+    hongguo: {
+      date: "2026-12-10",
+      fetchedAt: "2026-12-10T02:45:22Z",
+      historyDays: 59,
+      boards: [{ label: "热播榜", count: 100, labelDate: "2026-12-10" }],
+    },
+    douyin: { date: null, fetchedAt: null },
+    hema: { date: null, fetchedAt: null, columns: null, titles: null },
+    xifan: { date: "2026-12-10", fetchedAt: "2026-12-10T03:00:05.000+08:00", genres: 11, titles: 30 },
+  });
+  assert.equal(facts.baseline?.label, "初始基准");
+  assert.equal(facts.baseline?.date, "2026-11-20");
+  assert.equal(facts.platforms.map((item) => item.id).join(","), "hongguo,douyin,hema,xifan");
+  const hongguo = facts.platforms[0]!;
+  assert.equal(hongguo.latestDate, "2026-12-10");
+  assert.match(hongguo.coverage, /热播榜（100 部，榜单日期 2026-12-10）/);
+  assert.match(hongguo.tracked ?? "", /59/);
+  assert.equal(facts.platforms[1]!.latestDate, null);
+  assert.match(facts.platforms[2]!.coverage, /不补/);
+  assert.equal(facts.platforms[3]!.latestDate, "2026-12-10");
+  assert.equal(describePlatforms({
+    baseline: null,
+    hongguo: null,
+    douyin: null,
+    hema: null,
+    xifan: null,
+  }).baseline, null);
+  const about = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../web/about.tsx"), "utf8");
+  assert.match(about, /初始基准/);
+  assert.match(about, /data\.attribution\.license/);
+  assert.match(about, /data\.attribution\.dataUse/);
+  assert.match(about, /data\.sourceNote/);
+  const note = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../web/ui.tsx"), "utf8");
+  assert.match(note, /aboutPlatformHref/);
+  const home = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../../../apps/web/app/routes/home.tsx"), "utf8");
+  assert.match(home, /journalSlug/);
+  assert.match(home, /当日日报/);
+  const aboutApi = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../backend/snapshot.ts"), "utf8");
+  assert.doesNotMatch(aboutApi, /loadHemaCatalog|loadXifanCatalog/);
+  assert.match(aboutApi, /readCatalogStamp/);
+});
+
+test("catalog stamps read only the file head and do not reread the same version", () => {
+  resetCatalogStamps();
+  const dir = mkdtempSync(path.join(tmpdir(), "stamp-"));
+  const file = path.join(dir, "catalog.json");
+  const body = `{\n  "fetchedAt": "2026-12-10T11:00:05.341+08:00",\n  "books": ${JSON.stringify("x".repeat(80_000))}\n}\n`;
+  writeFileSync(file, body);
+  const first = readCatalogStamp(file, "fetchedAt");
+  const second = readCatalogStamp(file, "fetchedAt");
+  assert.equal(first.date, "2026-12-10");
+  assert.equal(first.cached, false);
+  assert.ok(first.bytes > 0 && first.bytes <= 2048);
+  assert.equal(second.cached, true);
+  assert.equal(second.bytes, 0);
+  assert.equal(second.date, "2026-12-10");
+  assert.equal(catalogStampTotals().reads, 1);
+  assert.ok(catalogStampTotals().bytes <= 2048);
+  const later = new Date(Date.now() + 5000);
+  writeFileSync(file, body.replace("2026-12-10", "2026-12-11"));
+  utimesSync(file, later, later);
+  const moved = readCatalogStamp(file, "fetchedAt");
+  assert.equal(moved.date, "2026-12-11");
+  assert.equal(moved.cached, false);
+  assert.equal(catalogStampTotals().reads, 2);
+  writeFileSync(file, `{"note":"no timestamp"}\n`);
+  utimesSync(file, new Date(later.getTime() + 5000), new Date(later.getTime() + 5000));
+  const unreadable = readCatalogStamp(file, "fetchedAt");
+  assert.equal(unreadable.date, "2026-12-11");
+  assert.equal(catalogStampTotals().reads, 3);
+  rmSync(dir, { recursive: true, force: true });
 });
 
 test("structure page source presents Chinese metrics and cards, not a raw lifecycle dump", () => {

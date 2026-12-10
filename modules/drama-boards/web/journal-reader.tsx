@@ -18,6 +18,7 @@ export type JournalBody = {
   audience?: string | null; comparison?: string | null; focus?: string | null; metric?: string | null;
   ranking?: Array<[string, string, string]>; genres?: Array<[string, number]>; titles?: number | null;
   prev_slug?: string | null; next_slug?: string | null;
+  dayFacts?: { heading: string; lead: string; boards?: Array<{ label: string; text: string }> } | null;
 };
 export type JournalIndexItem = JournalIndexEntry;
 
@@ -36,14 +37,25 @@ export function JournalReader({ issue, issues, total, share, afterArticle }: { i
       <div className="dj-journal-head">
         <div>
           <p className="dj-kicker">{day ? "RANKING BRIEF / 短剧观察" : "DRAMA JOURNAL"}</p>
-          <h1 data-page-title="" className="dj-title dj-journal-heading">{day ? "红果榜单日报" : "短剧观察"}</h1>
-          {day && <p className="mt-1 text-ui-label text-ink-3">一起看名次、题材和收藏的关键变化。</p>}
+          <h1 data-page-title="" className="dj-title dj-journal-heading">{day ? (issue.dayFacts?.heading || (issue.date ? `${issue.date} 红果短剧榜单日报` : "红果榜单日报")) : "短剧观察"}</h1>
         </div>
         <div className="flex items-end gap-4">
           {share ? <div className="hidden lg:block">{share}</div> : null}
           <a className={day ? "dj-archive-jump whitespace-nowrap" : "dj-archive-jump side:hidden"} href="#archive">往期归档 · {archiveCount} 期</a>
         </div>
       </div>
+      {day && issue.dayFacts?.lead ? <p className="mt-3 text-ui-body leading-relaxed text-ink-2" data-snapshot-lead="">{issue.dayFacts.lead}</p> : null}
+      {day && issue.dayFacts?.boards?.length ? (
+        <div className="mt-4 space-y-3">
+          {issue.dayFacts.boards.map((board) => (
+            <section key={board.label} className="rounded-card border border-line bg-surface px-4 py-3" data-board-note={board.label}>
+              <h2 className="text-ui-body font-bold text-ink">{board.label}</h2>
+              <p className="mt-1 text-ui-label leading-relaxed text-ink-2">{board.text}</p>
+            </section>
+          ))}
+        </div>
+      ) : null}
+      {day ? <p className="mt-1 text-ui-label text-ink-3">一起看名次、题材和收藏的关键变化。</p> : null}
       {day ? (
         <article className="rounded-card border border-line border-t-2 border-t-accent bg-surface px-4 py-5 sm:px-5">
           <div className="flex flex-wrap items-center gap-2 text-ui-caption text-ink-3">

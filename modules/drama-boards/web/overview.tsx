@@ -6,6 +6,7 @@ import { breadcrumbLd, pageMeta, webPageLd } from "@aihot/web/lib/seo";
 import { PhoneBar } from "@aihot/web/components/shell/PhoneBar";
 import { IntentLink } from "@aihot/web/components/ui/IntentLink";
 import { IconChevronRight } from "@aihot/web/components/icons";
+import { aboutPlatformHref } from "../geo-facts.ts";
 import { formatHeat } from "./format.ts";
 import {
   BoardDateLine, DataNote, FailureState, HighlightSpots, PlatformSwitch, RankRow, Subnav, VacantState, errorPayload, isFailure, type Failure,
@@ -152,10 +153,13 @@ export default function BoardsOverviewPage() {
                       ))}
                     </ul>
                   )}
-                  <IntentLink to={`/boards/lists/${encodeURIComponent(board.id)}`} className="mt-2 inline-flex items-center gap-1 text-ui-caption-lg font-medium text-accent">
-                    查看完整{board.label}
-                    <IconChevronRight size={14} />
-                  </IntentLink>
+                  <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <IntentLink to={`/boards/lists/${encodeURIComponent(board.id)}`} className="inline-flex items-center gap-1 text-ui-caption-lg font-medium text-accent">
+                      查看完整{board.label}
+                      <IconChevronRight size={14} />
+                    </IntentLink>
+                    <IntentLink to={aboutPlatformHref("hongguo")} className="text-ui-caption font-medium text-accent">数据说明</IntentLink>
+                  </p>
                   {board.summary.top_tags && board.summary.top_tags.length > 0 && (
                     <p className="mt-1 text-ui-caption text-ink-4">较多题材：{board.summary.top_tags.join("、")}</p>
                   )}
@@ -174,10 +178,13 @@ export default function BoardsOverviewPage() {
                   <RankRow key={row.id} id={row.id} rank={row.rank} title={row.title} heat={row.heat} tags={row.tags} cover={row.cover} />
                 ))}
               </ul>
-              <IntentLink to="/boards/lists/douyin" className="mt-2 inline-flex items-center gap-1 text-ui-caption-lg font-medium text-accent">
-                查看抖音热剧榜
-                <IconChevronRight size={14} />
-              </IntentLink>
+              <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                <IntentLink to="/boards/lists/douyin" className="inline-flex items-center gap-1 text-ui-caption-lg font-medium text-accent">
+                  查看抖音热剧榜
+                  <IconChevronRight size={14} />
+                </IntentLink>
+                <IntentLink to={aboutPlatformHref("douyin")} className="text-ui-caption font-medium text-accent">数据说明</IntentLink>
+              </p>
             </section>
           ) : null}
           <p className="mt-8 text-ui-caption text-ink-4">热度数字按快照发布值换算展示，例如 {formatHeat(100_000_000)}。</p>

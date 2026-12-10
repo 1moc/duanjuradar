@@ -9,6 +9,7 @@ import { PhoneBar, BarButton } from "@aihot/web/components/shell/PhoneBar";
 import { IntentLink } from "@aihot/web/components/ui/IntentLink";
 import { IconCopy } from "@aihot/web/components/icons";
 import type { Screen } from "@aihot/web/components/shell/screens";
+import { dramaProfileText, observationNote, type PlatformId } from "../geo-facts.ts";
 import { BOARD_NAMES, KIND_LABEL, formatHeat, formatWan } from "./format.ts";
 import { DataNote } from "./ui.tsx";
 import { SharePosterActions, SharePosterButton } from "./share-poster.tsx";
@@ -103,10 +104,38 @@ export async function loader({ request, params }: { request: Request; params: { 
   return cachedPage(60, data);
 }
 
+function numericDeltas(latest: Record<string, unknown> | undefined): Record<string, number | null> | null {
+  const raw = latest?.deltas;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const out: Record<string, number | null> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (typeof value === "number" && Number.isFinite(value)) out[key] = value;
+  }
+  return out;
+}
+
+function dramaFacts(data: Drama) {
+  const platform: PlatformId | null = data.platform === "douyin" || data.platform === "hema" || data.platform === "xifan" || data.platform === "hongguo"
+    ? data.platform
+    : "hongguo";
+  return dramaProfileText({
+    platform,
+    episodes: data.meta.episodes,
+    launchedOn: data.meta.first_visible,
+    snapshotDate: data.date ?? data.meta.last_seen,
+    ranks: data.ranks,
+    points: data.points,
+    deltas: numericDeltas(data.latest),
+    hotRank: data.hot_rank,
+    newRank: data.new_rank,
+  });
+}
+
 export function meta({ loaderData }: { loaderData?: Drama }) {
   if (!loaderData) return [{ title: `${SITE.name}` }, { name: "robots", content: "noindex" }];
   const synopsis = realSynopsis(loaderData.meta.synopsis);
-  const desc = (synopsis || `${loaderData.title}的公开快照条目，含已发布排名与标签。不是实时排行，也不表示本站评分。`).replace(/\s+/g, " ").slice(0, 160);
+  const facts = dramaFacts(loaderData);
+  const desc = (`${facts.profile} ${facts.movement} ${synopsis || `${loaderData.title}的公开快照条目，含已发布排名与标签。不是实时排行，也不表示本站评分。`}`).replace(/\s+/g, " ").trim().slice(0, 160);
   const series = tvSeriesLd(loaderData);
   return pageMeta({
     title: `${loaderData.title} · 剧集`,
@@ -231,6 +260,7 @@ export default function DramaDetailPage() {
     await copyText(window.location.href);
     setCopied(true);
   }
+  const facts = dramaFacts(data);
   const metaLine = partner
     ? [data.meta.tags.slice(0, 3).join(" / ") || null, data.meta.episodes != null ? `${data.meta.episodes} 集` : null, data.statusDesc, partner === "xifan" && data.provider ? `${data.provider} · ${data.externalId}` : null].filter(Boolean).join("　/　")
     : douyin
@@ -265,6 +295,8 @@ export default function DramaDetailPage() {
           <p className="dc-kicker">DRAMA PROFILE / 公开快照</p>
           <h1 data-page-title="">{data.title}</h1>
           {metaLine ? <p className="metadata">{metaLine}</p> : null}
+          {facts.profile ? <p className="mt-2 text-ui-label leading-relaxed text-ink-2" data-rank-profile="">{facts.profile}</p> : null}
+          {facts.movement ? <p className="mt-1 text-ui-label leading-relaxed text-ink-3" data-rank-movement="">{facts.movement}</p> : null}
           <div className="dc-detail-tags">
             {data.meta.tags.map((tag) => <span key={tag}>{tag}</span>)}
             {(data.meta.detail_tags ?? []).filter((t) => !data.meta.tags.includes(t)).slice(0, 6).map((tag) => <span key={tag}>{tag}</span>)}
@@ -575,7 +607,7 @@ function TrendChart({ points, rankLabels }: { points: Point[]; rankLabels?: Reco
           </div>
         </>
       ) : records.length ? (
-        <ChartCanvas points={field === "rank" ? observed : records} field={field} board={board} boardLabel={labels[board] ?? board} />
+        <ChartCanvas points={field === "rank" ? observed : records} field={field} board={board} boardLabel={labels[board] ?? board} initialNote={observationNote(records.map((point) => point.date))} />
       ) : (
         <p className="dc-trend-note">暂无可比较的{field === "heat" ? "热度" : field === "fav" ? "收藏" : "名次"}记录。</p>
       )}
@@ -583,8 +615,8 @@ function TrendChart({ points, rankLabels }: { points: Point[]; rankLabels?: Reco
   );
 }
 
-function ChartCanvas({ points, field, board, boardLabel }: { points: Point[]; field: "heat" | "fav" | "rank"; board: string; boardLabel: string }) {
-  const [note, setNote] = useState("暂无记录");
+function ChartCanvas({ points, field, board, boardLabel, initialNote }: { points: Point[]; field: "heat" | "fav" | "rank"; board: string; boardLabel: string; initialNote: string }) {
+  const [note, setNote] = useState(initialNote);
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const node = ref.current;

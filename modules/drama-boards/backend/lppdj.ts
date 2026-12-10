@@ -1,7 +1,7 @@
 // 绿泡泡短剧：读取 lidod.com 公开 JSON。打开页面时拉取并短缓存，不写入已有榜单快照，也不进定时任务。
 // 分榜：热榜 popularType=9（日/周/月 × 全部/真人/AI），以及总榜 3、新剧榜 4、口碑榜 6、热搜榜 7、漫剧榜 8。
 // 每种取文件里已采集的最新一期第 1–30 名。剧库是 catalog 的全部剧目。
-// 空字符串视为未提供，不写成 0，也不用剧库最高热度填榜期热度。没有 https 海报就不给海报。
+// 空字符串和 0 都不当成热度。榜期有热度原文就用本期热度；榜期为空时用 catalog 的绿泡泡最高热度，标成历史最高热度。没有 https 海报就不给海报。
 import { guardedFetch } from "@aihot/backend/lib/http-fetch";
 
 export const LPP_ORIGIN = "https://www.lidod.com/lppdj";
@@ -321,7 +321,8 @@ export function lppListPayload(snapshot: LppSnapshot, list: LppListId = "hot", c
         id: row.id,
         rank: row.rank,
         title: row.title,
-        heatText: row.heatText,
+        heatText: row.heatText ?? drama?.peakHeat ?? null,
+        heatKind: row.heatText ? "period" as const : drama?.peakHeat ? "peak" as const : null,
         tags: row.tags,
         cover: drama?.cover ?? null,
         episodes: drama?.episodes ?? null,
@@ -395,7 +396,15 @@ export function lppLibraryPayload(snapshot: LppSnapshot, q: string, category: st
   };
 }
 
+function listedHeat(row: LppRank | undefined, peak: string | null): { heatText: string | null; heatKind: "period" | "peak" | null } {
+  if (!row) return { heatText: null, heatKind: null };
+  if (row.heatText) return { heatText: row.heatText, heatKind: "period" };
+  if (peak) return { heatText: peak, heatKind: "peak" };
+  return { heatText: null, heatKind: null };
+}
+
 function placements(snapshot: LppSnapshot, playletId: string) {
+  const peak = dramaMap(snapshot).get(playletId)?.peakHeat ?? null;
   const hot = LPP_CYCLES.flatMap((cycle) => LPP_CATEGORIES.map((category) => {
     const period = latestPeriod(snapshot, cycle.id, category.id);
     const row = period
@@ -405,7 +414,7 @@ function placements(snapshot: LppSnapshot, playletId: string) {
       label: `热榜 · ${lppComboLabel(cycle.id, category.id)}`,
       period,
       rank: row?.rank ?? null,
-      heatText: row?.heatText ?? null,
+      ...listedHeat(row, peak),
       href: lppBoardHref("hot", cycle.id, category.id),
     };
   }));
@@ -418,7 +427,7 @@ function placements(snapshot: LppSnapshot, playletId: string) {
       label: item.label,
       period,
       rank: row?.rank ?? null,
-      heatText: row?.heatText ?? null,
+      ...listedHeat(row, peak),
       href: lppBoardHref(item.id),
     };
   });
@@ -447,7 +456,7 @@ export function lppDramaPayload(snapshot: LppSnapshot, playletId: string) {
     .map((other) => ({ id: other.id, title: other.title, reason: "tag" as const, poster: other.cover }));
   const day = latestPeriod(snapshot, "day", "0");
   const fields = [
-    drama.peakHeat ? { label: "最高热度", value: drama.peakHeat } : null,
+    drama.peakHeat ? { label: "历史最高热度", value: drama.peakHeat } : null,
     drama.episodes != null ? { label: "集数", value: String(drama.episodes) } : null,
     drama.onlineAt ? { label: "上线时间", value: drama.onlineAt } : null,
     drama.bestRankText ? { label: "最高排名", value: /^\d+$/.test(drama.bestRankText) ? `第 ${drama.bestRankText} 名` : drama.bestRankText } : null,
@@ -505,7 +514,7 @@ export function lppAboutPlatform(result: LppLoad) {
     name: "绿泡泡",
     source: "读取 lidod.com 公开的 board_daily.json 与 catalog.json。打开页面时拉取，不写入已有榜单快照，也不改定时任务。",
     coverage: `剧库 ${result.data.dramas.length} 部。分榜有热榜、口碑榜、漫剧榜、总榜、新剧榜、热搜榜。热榜再分日榜、周榜、月榜和全部、真人、AI。每种取已采集的最新一期第 1–30 名。`,
-    metrics: "热榜当期热度优先用热度原文。口碑榜、漫剧榜、总榜、新剧榜、热搜榜这份文件没有热度，页面写未提供，不用剧库最高热度填。空值不写成 0。没有 https 海报就不放海报。剧情简介用 catalog 的原文，空的就写暂无简介。",
+    metrics: "热榜有本期热度原文时展示本期热度。口碑榜、漫剧榜、总榜、新剧榜、热搜榜这份文件没有本期热度，改展示 catalog 的绿泡泡最高热度，标成历史最高热度。0 和空值都不当成热度。没有 https 海报就不放海报。剧情简介用 catalog 的原文，空的就写暂无简介。",
     latestDate: day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : null,
     fetchedAt: result.fetchedAt,
     tracked: null,

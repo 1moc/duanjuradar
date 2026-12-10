@@ -27,7 +27,7 @@ type Board = {
     id: string; rank?: number; title: string; heat?: number | null; delta?: number | null;
     badge?: string | null; is_new?: boolean; tags?: string[]; days_on?: number; fav?: number | null; cover?: string | null; like?: number;
     play_vv?: number | null; episodes?: number | null;
-    follow?: string | null; heatText?: string | null; binge?: number | null;
+    follow?: string | null; heatText?: string | null; heatKind?: "period" | "peak" | null; binge?: number | null;
     provider?: string | null; externalId?: string | null;
   }>;
   list?: "hot" | "new" | "suggest" | "topic" | "reputation" | "comic" | "overall" | "newest" | "search";
@@ -448,7 +448,7 @@ function LppBoardCard({ row, eager }: { row: BoardRow; eager: boolean }) {
           </span>
           <span className="dj-rank-title">{row.title}</span>
           <span className="dj-rank-metrics">
-            <span><small>热度</small><strong>{row.heatText || "未提供"}</strong></span>
+            <span><small>{row.heatKind === "peak" ? "历史最高热度" : row.heatKind === "period" ? "本期热度" : "热度"}</small><strong>{row.heatText || "未提供"}</strong></span>
             {row.episodes != null ? <span><small>集数</small><b>{row.episodes}</b></span> : null}
           </span>
         </span>

@@ -107,7 +107,7 @@ function sample() {
       标签: "",
     }),
     catalogRow({ playletId: "4001", 剧名: "只在剧库", 题材: "家庭", 标签: "亲情", 绿泡泡最高热度: "333439067", 简介: "" }),
-    catalogRow({ playletId: "9001", 剧名: "总榜剧", 题材: "奇幻", 标签: "", 绿泡泡最高热度: "8.8亿", 简介: "" }),
+    catalogRow({ playletId: "9001", 剧名: "总榜剧", 题材: "奇幻", 标签: "", 绿泡泡最高热度: "21535126", 简介: "" }),
   ];
   const snapshot = buildLppSnapshot(dataset("board_daily", board), dataset("catalog", catalog), "2026-12-10T03:00:00.000Z");
   assert.ok(snapshot);
@@ -141,11 +141,13 @@ test("hot boards keep the latest collected issue and ranks 1 through 30", () => 
   assert.equal(overall.board.listLabel, "总榜");
   assert.equal(overall.board.rows.length, 1);
   assert.equal(overall.board.rows[0]?.title, "总榜剧");
-  assert.equal(overall.board.rows[0]?.heatText, null);
+  assert.equal(overall.board.rows[0]?.heatKind, "peak");
+  assert.equal(overall.board.rows[0]?.heatText, "2153.5万");
   assert.equal(overall.board.cycle, null);
   const reputation = lppListPayload(snapshot, "reputation");
-  assert.equal(reputation.board.rows[0]?.heatText, null);
-  assert.notEqual(reputation.board.rows[0]?.heatText, "3.3亿");
+  assert.equal(reputation.board.rows[0]?.heatKind, "peak");
+  assert.equal(reputation.board.rows[0]?.heatText, "3.3亿");
+  assert.equal(day.board.rows[0]?.heatKind, "period");
   assert.equal(lppBoardHref("reputation"), "/boards/lists/lppdj?list=reputation");
 });
 
@@ -174,7 +176,10 @@ test("the library keeps every catalog drama and the detail page only shows real 
   assert.doesNotMatch(detail.profileText, /一部有简介的剧/);
   const reputationRank = detail.chart.find((row) => row.label === "口碑榜");
   assert.equal(reputationRank?.rank, 4);
-  assert.equal(reputationRank?.heatText, null);
+  assert.equal(reputationRank?.heatKind, "peak");
+  assert.equal(reputationRank?.heatText, "3.3亿");
+  assert.equal(detail.fields.find((field) => field.label === "历史最高热度")?.value, "3.3亿");
+  assert.equal(detail.fields.some((field) => field.label === "最高热度"), false);
   const overallRank = detail.chart.find((row) => row.label === "总榜");
   assert.equal(overallRank?.rank, null);
   assert.equal(detail.fields.some((field) => field.value === "0"), false);

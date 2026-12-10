@@ -51,7 +51,7 @@ type Drama = {
   fetchedAt?: string;
   date?: string | null;
   platform?: "hongguo" | "douyin" | "hema" | "xifan" | "lppdj";
-  chart?: Array<{ label: string; period: string | null; rank: number | null; heatText: string | null; href: string }>;
+  chart?: Array<{ label: string; period: string | null; rank: number | null; heatText: string | null; heatKind?: "period" | "peak" | null; href: string }>;
   profileText?: string | null;
   movementText?: string | null;
   theater?: string | null;
@@ -354,7 +354,7 @@ export default function DramaDetailPage() {
                     <td><IntentLink to={row.href}>{row.label}</IntentLink></td>
                     <td><b>{row.rank != null ? `#${row.rank}` : "—"}</b></td>
                     <td>{row.period || "—"}</td>
-                    <td>{row.rank == null ? "—" : (row.heatText || "未提供")}</td>
+                    <td>{row.rank == null ? "—" : row.heatKind === "peak" ? `历史最高 ${row.heatText}` : (row.heatText || "未提供")}</td>
                   </tr>
                 ))
               ) : partner ? (
@@ -477,7 +477,7 @@ function SynopsisPanel({ text, empty }: { text?: string | null; empty: string })
 
 function LppTrend({ data }: { data: Drama }) {
   const listed = (data.chart ?? []).find((row) => row.rank != null && row.heatText);
-  const peak = data.fields?.find((field) => field.label === "最高热度")?.value ?? null;
+  const peak = data.fields?.find((field) => field.label === "历史最高热度")?.value ?? null;
   const value = listed?.heatText || peak;
   return (
     <>
@@ -485,7 +485,7 @@ function LppTrend({ data }: { data: Drama }) {
       <p className="dc-trend-note">文件里每种组合只有已采集的最新一期，这里不补过去的点。</p>
       <div className="dc-trend-single">
         <strong>{value || "—"}</strong>
-        <span>{listed?.heatText ? `${listed.label}当期热度` : peak ? "剧库最高热度" : "本期还没有可画成曲线的数字"}</span>
+        <span>{listed?.heatKind === "peak" ? "历史最高热度" : listed?.heatText ? `${listed.label}本期热度` : peak ? "历史最高热度" : "本期还没有可画成曲线的数字"}</span>
         {listed?.period ? <time>{listed.period}</time> : null}
       </div>
     </>

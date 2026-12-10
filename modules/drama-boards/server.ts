@@ -15,6 +15,8 @@ import {
   xifanDramaPayload, xifanLibraryPayload, xifanListPayload,
 } from "./backend/partners.ts";
 import { beijingDate } from "@aihot/contracts/time";
+import { siteUrl } from "@aihot/backend/publication/links";
+import { boardsAbility, registerBoardsFeed } from "./backend/agent-boards.ts";
 
 
 function coverize(value: unknown): unknown {
@@ -43,6 +45,7 @@ export default defineServerModule({
   name: "drama-boards",
   http(app) {
     registerBoardPosterRoutes(app);
+    registerBoardsFeed(app);
     app.get("/api/drama-boards/overview", async (_req, reply) => {
       const [status, insights, boards] = await Promise.all([loadStatus(), loadInsights(), loadBoards()]);
       if (!status.ok) {
@@ -336,9 +339,14 @@ export default defineServerModule({
       "/boards/journal 观察期刊《短剧观察》",
       "/boards/downloads 数据下载",
       "/api/drama-boards/overview 已发布分析 JSON 的接口（不是默认页面数据）",
+      "/feed/boards.xml 短剧榜单 RSS：每个平台每个榜单每天一条，正文为前 10 部；不排名的榜按来源顺序",
+    ],
+    api: [
+      `- [公开 API · 短剧榜单](${siteUrl("/api/drama-boards/lists")}): 已发布的红果、抖音、河马、西饭榜单。board=hot|real|ai|comic|douyin|hema|xifan；抖音再加 list=hot|new|suggest|topic 和 topic，河马加 col，西饭加 genre。路径不是 /api/v1，也不在 openapi-v1.json。缺失指标保持缺失；推荐榜、专题榜、河马和西饭不排名。`,
     ],
   }),
   agent: {
+    abilities: [boardsAbility],
     pages: [
       { ask: "红果短剧官方榜单最近一天的情况", where: "/boards" },
       { ask: "抖音热剧榜现在有哪些剧", where: "/boards/lists/douyin" },

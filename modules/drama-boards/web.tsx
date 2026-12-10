@@ -18,6 +18,7 @@ const ICONS: Record<string, typeof IconChart> = {
 
 export default defineWebModule({
   name: "drama-boards",
+  agent: () => import("./web/agent.ts"),
   sidebar: {
     section: BOARDS_SECTION,
     items: BOARDS_NAV_ITEMS.map((item) => ({

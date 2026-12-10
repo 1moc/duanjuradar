@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import * as cheerio from 'cheerio';
-import { MCP_TOOL_NAMES } from '@aihot/contracts/mcp';
+import { MCP_TOOL_NAMES, mcpToolName } from '@aihot/contracts/mcp';
 import { fakeApi, startWebServer, type WebServer } from './web-server.ts';
 
 let web: WebServer;
@@ -23,3 +23,17 @@ for (const [tab, names] of [
     for (const name of names) assert.ok(panel.includes(name), `${tab} panel omits ${name}`);
   });
 }
+
+test('the agent page names short-drama boards on MCP, RSS and API', async () => {
+  const pages = [
+    ['/agent', [mcpToolName('get_boards'), '8 个工具', '周报、月报和短剧榜单']],
+    ['/agent?tab=rss', ['/feed/boards.xml', '短剧榜单', '按来源顺序', '周报、月报和短剧榜单']],
+    ['/agent?tab=api', ['/api/drama-boards/lists', '短剧榜单的路径是 /api/drama-boards', 'topic=专题名', '周报、月报和短剧榜单']],
+  ] as const;
+  for (const [path, names] of pages) {
+    const response = await fetch(`${web.origin}${path}`);
+    assert.equal(response.status, 200, web.logs());
+    const html = await response.text();
+    for (const name of names) assert.ok(html.includes(name), `${path} omits ${name}`);
+  }
+});

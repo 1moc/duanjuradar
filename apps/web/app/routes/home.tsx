@@ -22,6 +22,7 @@ type BoardOverview = {
   ok: boolean;
   status?: { latest_date: string | null; stale: boolean };
   insights?: { date: string | null; items: BoardInsight[] };
+  journalSlug?: string | null;
 };
 
 const BOARD_SIGNALS = [
@@ -61,7 +62,9 @@ const moreClass = "shrink-0 text-ui-caption-lg font-semibold text-accent hover:u
 
 function HomeBrief({ cards, board }: { cards: TimelineResponse["cards"]; board: BoardOverview | null }) {
   const date = board?.ok ? board.status?.latest_date : null;
-  const journalHref = boardJournalDayPath(date);
+  const journalHref = board?.journalSlug && boardJournalDayPath(date) === `/boards/journal/${board.journalSlug}`
+    ? `/boards/journal/${board.journalSlug}`
+    : null;
   const signals = date && board?.insights?.date === date ? board.insights.items : [];
   return (
     <div className="mb-5 grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">

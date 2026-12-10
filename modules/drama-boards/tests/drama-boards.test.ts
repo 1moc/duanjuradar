@@ -1,7 +1,7 @@
 // Charts module: parse published JSON, cache, HTTP 200 on success/empty/error,
 // nav labels and wiring, and no live network during tests.
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, afterEach, before, test } from "node:test";
@@ -33,6 +33,7 @@ import {
 } from "../backend/client.ts";
 import { formatDelta, formatHeat, ATTRIBUTION, EDITION_ATTRIBUTION } from "../backend/format.ts";
 import { aboutPlatformHref, boardJournalDayPath, describePlatforms, dramaProfileText, hongguoDayPage, latestSnapshotLabel } from "../geo-facts.ts";
+import { catalogStampTotals, readCatalogStamp, resetCatalogStamps } from "../backend/catalog-stamp.ts";
 import { editionPublicDir, editionStatus } from "../backend/edition.ts";
 import { buildDouyinSnapshot, clearDouyinCache, matchDramaTitle, normalizeDramaTitle, officialDouyinShareUrl, readDouyinStore, setDouyinGetter } from "../backend/douyin.ts";
 
@@ -741,19 +742,29 @@ test("hongguo day brief is built from the matching snapshot and does not borrow 
   assert.match(facts.heading, /AI剧热播榜/);
   assert.match(facts.lead, /比较日期为 2026-03-01 与 2026-03-02/);
   assert.match(facts.lead, /热播榜榜首是《甲剧》，第 1 名/);
-  assert.match(facts.lead, /留榜 2 部/);
   assert.match(facts.lead, /本期第 62 名/);
   assert.match(facts.lead, /上升 24 位/);
   assert.match(facts.lead, /不换算上一期名次/);
+  assert.doesNotMatch(facts.lead, /留榜 2 部/);
   assert.doesNotMatch(facts.lead, /86/);
-  assert.match(facts.lead, /AI剧热播榜没有可比较的留榜条目/);
-  const other = hongguoDayPage(snapshot, "2026-03-01");
-  assert.ok(other);
-  assert.match(other.lead, /2026-03-02/);
-  assert.match(other.lead, /不一致/);
-  assert.doesNotMatch(other.heading, /热播榜/);
-  assert.doesNotMatch(other.lead, /甲剧|乙剧|丁剧/);
-  assert.match(hongguoDayPage(null, "2026-03-02")!.lead, /没有已发布的榜单快照/);
+  assert.equal(facts.boards.length, 2);
+  assert.match(facts.boards[0]!.text, /留榜 2 部/);
+  assert.match(facts.boards[1]!.text, /没有可比较的留榜条目/);
+  const archived = hongguoDayPage(snapshot, "2026-03-01", {
+    date: "2026-03-01",
+    headline: "戊剧登顶综合榜",
+    deck: "2026-03-01 综合榜换入 3 部，《戊剧》位列第一。",
+  });
+  assert.ok(archived);
+  assert.match(archived.heading, /2026-03-01 红果短剧综合榜日报/);
+  assert.match(archived.lead, /戊剧/);
+  assert.match(archived.lead, /平台红果短剧/);
+  assert.doesNotMatch(archived.lead, /甲剧|乙剧|丁剧|不一致/);
+  assert.equal(archived.boards.length, 0);
+  const missingDay = hongguoDayPage(snapshot, "2026-03-01");
+  assert.match(missingDay!.lead, /没有归档快照/);
+  assert.doesNotMatch(missingDay!.lead, /甲剧|乙剧|丁剧/);
+  assert.match(hongguoDayPage(null, "2026-03-02")!.lead, /没有归档快照/);
 });
 
 test("drama rank text shows consecutive snapshots and does not backfill a missing previous rank", () => {
@@ -838,8 +849,42 @@ test("about facts label the bundled date as the baseline and leave unread platfo
   const note = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../web/ui.tsx"), "utf8");
   assert.match(note, /aboutPlatformHref/);
   const home = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../../../apps/web/app/routes/home.tsx"), "utf8");
-  assert.match(home, /boardJournalDayPath\(date\)/);
+  assert.match(home, /journalSlug/);
   assert.match(home, /当日日报/);
+  const aboutApi = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../backend/snapshot.ts"), "utf8");
+  assert.doesNotMatch(aboutApi, /loadHemaCatalog|loadXifanCatalog/);
+  assert.match(aboutApi, /readCatalogStamp/);
+});
+
+test("catalog stamps read only the file head and do not reread the same version", () => {
+  resetCatalogStamps();
+  const dir = mkdtempSync(path.join(tmpdir(), "stamp-"));
+  const file = path.join(dir, "catalog.json");
+  const body = `{\n  "fetchedAt": "2026-12-10T11:00:05.341+08:00",\n  "books": ${JSON.stringify("x".repeat(80_000))}\n}\n`;
+  writeFileSync(file, body);
+  const first = readCatalogStamp(file, "fetchedAt");
+  const second = readCatalogStamp(file, "fetchedAt");
+  assert.equal(first.date, "2026-12-10");
+  assert.equal(first.cached, false);
+  assert.ok(first.bytes > 0 && first.bytes <= 2048);
+  assert.equal(second.cached, true);
+  assert.equal(second.bytes, 0);
+  assert.equal(second.date, "2026-12-10");
+  assert.equal(catalogStampTotals().reads, 1);
+  assert.ok(catalogStampTotals().bytes <= 2048);
+  const later = new Date(Date.now() + 5000);
+  writeFileSync(file, body.replace("2026-12-10", "2026-12-11"));
+  utimesSync(file, later, later);
+  const moved = readCatalogStamp(file, "fetchedAt");
+  assert.equal(moved.date, "2026-12-11");
+  assert.equal(moved.cached, false);
+  assert.equal(catalogStampTotals().reads, 2);
+  writeFileSync(file, `{"note":"no timestamp"}\n`);
+  utimesSync(file, new Date(later.getTime() + 5000), new Date(later.getTime() + 5000));
+  const unreadable = readCatalogStamp(file, "fetchedAt");
+  assert.equal(unreadable.date, "2026-12-11");
+  assert.equal(catalogStampTotals().reads, 3);
+  rmSync(dir, { recursive: true, force: true });
 });
 
 test("structure page source presents Chinese metrics and cards, not a raw lifecycle dump", () => {

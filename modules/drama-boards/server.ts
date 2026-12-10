@@ -7,7 +7,7 @@ import { DEFAULT_SOURCE, type LoadResult } from "./backend/types.ts";
 import { registerBoardPosterRoutes } from "./backend/share-poster-http.ts";
 import { loadHighlights } from "./backend/highlights.ts";
 import {
-  aboutPayload, dramaHasSubstance, listJournal, loadActor, loadCatalog, loadDrama, loadExports, loadJournal, loadLifecycle, localPoster, rankActors,
+  aboutPayload, dramaHasSubstance, journalSlugForDate, listJournal, loadActor, loadCatalog, loadDrama, loadExports, loadJournal, loadLifecycle, localPoster, rankActors,
 } from "./backend/snapshot.ts";
 import { douyinById, douyinTrendPoints, loadDouyinSnapshot, matchDramaTitle, type DouyinSeries } from "./backend/douyin.ts";
 import {
@@ -74,6 +74,7 @@ export default defineServerModule({
         })),
         highlights: loadHighlights(status.data.latest_date, insights.ok ? insights.data : { date: status.data.latest_date, items: [] }),
         douyin: await douyinLead(),
+        journalSlug: journalSlugForDate(status.data.latest_date),
         attribution: ATTRIBUTION,
         source: DEFAULT_SOURCE,
       };

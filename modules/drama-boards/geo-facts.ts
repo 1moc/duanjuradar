@@ -194,7 +194,14 @@ export type BriefRow = { title: string; rank: number; delta: number | null; badg
 export type BriefBoard = { id: string; label: string; date: string | null; prev_date: string | null; rows: BriefRow[] };
 export type BriefSnapshot = { date: string | null; prev_date: string | null; boards: BriefBoard[] };
 
-export type DayFacts = { heading: string; lead: string };
+export type DayBoardNote = { label: string; text: string };
+export type DayFacts = { heading: string; lead: string; boards: DayBoardNote[] };
+export type PublishedDay = {
+  date: string;
+  headline?: string | null;
+  deck?: string | null;
+  sections?: Array<[string, string]>;
+};
 
 function retainedRows(rows: BriefRow[]): BriefRow[] {
   return rows.filter((row) =>
@@ -204,64 +211,113 @@ function retainedRows(rows: BriefRow[]): BriefRow[] {
     && finiteRank(row.rank) != null);
 }
 
-export function hongguoDayPage(snapshot: BriefSnapshot | null, issueDate: string | null): DayFacts | null {
-  if (!issueDate || !DAY.test(issueDate)) return null;
-  const published = snapshotDay(snapshot?.date);
-  if (!snapshot || published !== issueDate) {
-    const lead = !published
-      ? `数据日期 ${issueDate}，平台红果短剧。没有已发布的榜单快照，不生成榜首、榜名和异动。`
-      : `数据日期 ${issueDate}，平台红果短剧。已发布榜单快照的数据日期是 ${published}，与这一期不一致，这里不引用另一天的榜首、榜名和名次。`;
-    return { heading: `${issueDate} 红果短剧榜单日报`, lead };
+function boardNote(board: BriefBoard): string {
+  const top = board.rows.find((row) => row.rank === 1 && row.title.trim());
+  const parts = [top ? `榜首是《${top.title.trim()}》，第 1 名。` : "没有第 1 名条目，不写榜首。"];
+  const retained = retainedRows(board.rows);
+  if (!retained.length) {
+    parts.push("没有可比较的留榜条目。留榜只计仍在榜、不是新上榜或回榜、且当期快照给出了名次差的剧。");
+    return parts.join("");
   }
-  const boards = snapshot.boards.filter((board) => board.label.trim() && (!board.date || snapshotDay(board.date) === issueDate));
-  if (!boards.length) {
+  const ranks = retained.map((row) => row.rank);
+  const min = Math.min(...ranks);
+  const max = Math.max(...ranks);
+  const span = min === max ? `本期名次为第 ${min} 名` : `本期名次从第 ${min} 名到第 ${max} 名`;
+  parts.push(`留榜 ${retained.length} 部，${span}。留榜只计仍在榜、不是新上榜或回榜、且当期快照给出了名次差的剧。`);
+  const climber = retained.reduce((best, row) => (row.delta ?? 0) > (best.delta ?? 0) ? row : best);
+  const delta = climber.delta ?? 0;
+  if (delta > 0) {
+    parts.push(`留榜名次差最大的是《${climber.title.trim()}》，本期第 ${climber.rank} 名，当期快照给出的名次差为上升 ${delta} 位。来源是该行的名次差，这里不换算上一期名次。`);
+  } else if (delta < 0) {
+    parts.push("留榜条目的名次差都没有上升。");
+  } else {
+    parts.push("留榜名次差最大为 0，没有上升。");
+  }
+  return parts.join("");
+}
+
+const PUBLISHED_BOARD_NAMES = ["真人剧热播榜", "AI剧热播榜", "漫剧热播榜", "综合榜", "热播榜", "真人剧榜", "AI剧榜", "漫剧榜"];
+
+function namesInPublished(text: string): string[] {
+  let rest = text;
+  const found: string[] = [];
+  for (const name of PUBLISHED_BOARD_NAMES) {
+    if (!rest.includes(name)) continue;
+    found.push(name);
+    rest = rest.split(name).join("");
+  }
+  return found;
+}
+
+function publishedDayFacts(issue: PublishedDay): DayFacts | null {
+  const headline = issue.headline?.trim() ?? "";
+  const deck = issue.deck?.trim() ?? "";
+  if (!headline && !deck) return null;
+  const body = [headline, deck, ...(issue.sections ?? []).flat().map((part) => part.trim())].filter(Boolean).join("\n");
+  const names = namesInPublished(body);
+  const summary = deck || headline;
+  const lead = summary.includes("红果") ? summary : `数据日期 ${issue.date}，平台红果短剧。${summary}`;
+  return {
+    heading: `${issue.date} 红果短剧${names.length ? names.join("、") : "榜单"}日报`,
+    lead,
+    boards: [],
+  };
+}
+
+export function hongguoDayPage(snapshot: BriefSnapshot | null, issueDate: string | null, published?: PublishedDay | null): DayFacts | null {
+  if (!issueDate || !DAY.test(issueDate)) return null;
+  const matched = snapshot && snapshotDay(snapshot.date) === issueDate ? snapshot : null;
+  if (matched) {
+    const boards = matched.boards.filter((board) => board.label.trim() && (!board.date || snapshotDay(board.date) === issueDate));
+    if (!boards.length) {
+      const archived = published ? publishedDayFacts({ ...published, date: issueDate }) : null;
+      if (archived) return archived;
+      return {
+        heading: `${issueDate} 红果短剧榜单日报`,
+        lead: `数据日期 ${issueDate}，平台红果短剧。这一期快照没有可展示的榜单条目，不写榜首和异动。`,
+        boards: [],
+      };
+    }
+    const ordered = [...boards].sort((a, b) => {
+      const ia = HONG_ORDER.indexOf(a.id);
+      const ib = HONG_ORDER.indexOf(b.id);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+    });
+    const labels = ordered.map((board) => board.label.trim());
+    const prevs = [...new Set(ordered.flatMap((board) => {
+      const day = snapshotDay(board.prev_date);
+      return day ? [day] : [];
+    }))];
+    const packPrev = snapshotDay(matched.prev_date);
+    let compare: string;
+    if (prevs.length === 1 && (!packPrev || packPrev === prevs[0])) compare = `比较日期为 ${prevs[0]} 与 ${issueDate}。`;
+    else if (!prevs.length && packPrev) compare = `比较日期为 ${packPrev} 与 ${issueDate}。`;
+    else if (!prevs.length && !packPrev) compare = "这一期快照没有给出上一期日期，不做跨期比较。";
+    else compare = "各榜给出的上一期日期不一致，不合并成同一个比较日期。";
+    const primary = ordered.find((board) => board.id === "hot") ?? ordered[0]!;
+    const top = primary.rows.find((row) => row.rank === 1 && row.title.trim());
+    const lead = [
+      `数据日期 ${issueDate}，平台红果短剧，榜种为${labels.join("、")}。`,
+      compare,
+      top ? `${primary.label.trim()}榜首是《${top.title.trim()}》，第 1 名。` : `${primary.label.trim()}没有第 1 名条目，不写榜首。`,
+    ];
+    const climber = retainedRows(primary.rows).reduce<BriefRow | null>((best, row) => !best || (row.delta ?? 0) > (best.delta ?? 0) ? row : best, null);
+    if (climber && (climber.delta ?? 0) > 0) {
+      lead.push(`${primary.label.trim()}留榜名次差最大的是《${climber.title.trim()}》，本期第 ${climber.rank} 名，当期快照给出的名次差为上升 ${climber.delta} 位。来源是该行的名次差，这里不换算上一期名次。`);
+    }
     return {
-      heading: `${issueDate} 红果短剧榜单日报`,
-      lead: `数据日期 ${issueDate}，平台红果短剧。这一期快照没有可展示的榜单条目，不写榜首和异动。`,
+      heading: `${issueDate} 红果短剧${labels.join("、")}日报`,
+      lead: lead.join(""),
+      boards: ordered.map((board) => ({ label: board.label.trim(), text: boardNote(board) })),
     };
   }
-  const ordered = [...boards].sort((a, b) => {
-    const ia = HONG_ORDER.indexOf(a.id);
-    const ib = HONG_ORDER.indexOf(b.id);
-    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
-  });
-  const labels = ordered.map((board) => board.label.trim());
-  const prevs = [...new Set(ordered.flatMap((board) => {
-    const day = snapshotDay(board.prev_date);
-    return day ? [day] : [];
-  }))];
-  const packPrev = snapshotDay(snapshot.prev_date);
-  let compare: string;
-  if (prevs.length === 1 && (!packPrev || packPrev === prevs[0])) compare = `比较日期为 ${prevs[0]} 与 ${issueDate}。`;
-  else if (!prevs.length && packPrev) compare = `比较日期为 ${packPrev} 与 ${issueDate}。`;
-  else if (!prevs.length && !packPrev) compare = "这一期快照没有给出上一期日期，不做跨期比较。";
-  else compare = "各榜给出的上一期日期不一致，不合并成同一个比较日期。";
-  const parts = [`数据日期 ${issueDate}，平台红果短剧，榜种为${labels.join("、")}。`, compare];
-  for (const board of ordered) {
-    const label = board.label.trim();
-    const top = board.rows.find((row) => row.rank === 1 && row.title.trim());
-    parts.push(top ? `${label}榜首是《${top.title.trim()}》，第 1 名。` : `${label}没有第 1 名条目，不写榜首。`);
-    const retained = retainedRows(board.rows);
-    if (!retained.length) {
-      parts.push(`${label}没有可比较的留榜条目。留榜只计仍在榜、不是新上榜或回榜、且当期快照给出了名次差的剧。`);
-      continue;
-    }
-    const ranks = retained.map((row) => row.rank);
-    const min = Math.min(...ranks);
-    const max = Math.max(...ranks);
-    const span = min === max ? `本期名次为第 ${min} 名` : `本期名次从第 ${min} 名到第 ${max} 名`;
-    parts.push(`${label}留榜 ${retained.length} 部，${span}。留榜只计仍在榜、不是新上榜或回榜、且当期快照给出了名次差的剧。`);
-    const climber = retained.reduce((best, row) => (row.delta ?? 0) > (best.delta ?? 0) ? row : best);
-    const delta = climber.delta ?? 0;
-    if (delta > 0) {
-      parts.push(`${label}留榜名次差最大的是《${climber.title.trim()}》，本期第 ${climber.rank} 名，当期快照给出的名次差为上升 ${delta} 位。来源是该行的名次差，这里不换算上一期名次。`);
-    } else if (delta < 0) {
-      parts.push(`${label}留榜条目的名次差都没有上升。`);
-    } else {
-      parts.push(`${label}留榜名次差最大为 0，没有上升。`);
-    }
-  }
-  return { heading: `${issueDate} 红果短剧${labels.join("、")}日报`, lead: parts.join("") };
+  const archived = published ? publishedDayFacts({ ...published, date: issueDate }) : null;
+  if (archived) return archived;
+  return {
+    heading: `${issueDate} 红果短剧榜单日报`,
+    lead: `数据日期 ${issueDate}，平台红果短剧。这一期没有归档快照，也没有已发布的标题或摘要，不引用其他日期的榜首和名次。`,
+    boards: [],
+  };
 }
 
 export type PlatformFact = {
@@ -308,12 +364,16 @@ export function describePlatforms(input: {
           return extra ? `${board.label.trim()}（${extra}）` : board.label.trim();
         }).join("、")}。`
       : "最近成功快照没有列出榜单，覆盖范围不补。";
-  const hemaCoverage = !input.hema || input.hema.columns == null || input.hema.titles == null
+  const hemaCoverage = !dated(input.hema?.date)
     ? "还没有读到河马快照，覆盖范围不补。"
-    : `来源栏目 ${input.hema.columns} 个，已收录剧目 ${input.hema.titles} 部。顺序与来源一致。`;
-  const xifanCoverage = !input.xifan || input.xifan.genres == null || input.xifan.titles == null
+    : input.hema?.columns != null && input.hema.titles != null
+      ? `来源栏目 ${input.hema.columns} 个，已收录剧目 ${input.hema.titles} 部。顺序与来源一致。`
+      : "河马栏目来自 kuaikaw.cn 首页公开栏目，顺序与来源一致。说明页不逐部点数。";
+  const xifanCoverage = !dated(input.xifan?.date)
     ? "还没有读到西饭快照，覆盖范围不补。"
-    : `叶子题材 ${input.xifan.genres} 个，已收录剧目 ${input.xifan.titles} 部。`;
+    : input.xifan?.genres != null && input.xifan.titles != null
+      ? `叶子题材 ${input.xifan.genres} 个，已收录剧目 ${input.xifan.titles} 部。`
+      : "西饭按来源叶子题材排列。说明页不逐部点数。";
   const tracked = input.hongguo && typeof input.hongguo.historyDays === "number" && input.hongguo.historyDays > 0
     ? `最近成功快照已追踪 ${input.hongguo.historyDays} 天。`
     : null;

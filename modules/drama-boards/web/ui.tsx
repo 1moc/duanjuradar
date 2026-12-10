@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { IntentLink } from "@aihot/web/components/ui/IntentLink";
 import { Badge } from "@aihot/web/components/ui/Badge";
 import { EmptyState } from "@aihot/web/components/ui/Page";
@@ -22,9 +22,24 @@ const RANK_COLOR = ["text-rank-1", "text-rank-2", "text-rank-3"];
 export const rankColor = (rank: number) => RANK_COLOR[rank - 1] ?? "text-rank-rest";
 export const padRank = (rank: number) => String(rank).padStart(2, "0");
 
+/** Keeps the selected chip inside a horizontal scroller without moving the page. */
+export function useChipScroll<T extends HTMLElement>(key: string) {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    const nav = ref.current;
+    const node = nav?.querySelector<HTMLElement>("[aria-current='page']");
+    if (!nav || !node) return;
+    const delta = node.getBoundingClientRect().left - nav.getBoundingClientRect().left;
+    const left = nav.scrollLeft + delta - (nav.clientWidth - node.clientWidth) / 2;
+    nav.scrollTo({ left: Math.max(0, left) });
+  }, [key]);
+  return ref;
+}
+
 export function PlatformSwitch({ current }: { current: string }) {
+  const ref = useChipScroll<HTMLElement>(current);
   return (
-    <nav aria-label="短剧榜单" className="mt-4 flex gap-1 overflow-x-auto pb-1 text-ui-caption-lg font-semibold lg:flex-wrap lg:overflow-visible">
+    <nav ref={ref} aria-label="短剧榜单" className="mt-4 flex gap-1 overflow-x-auto pb-1 text-ui-caption-lg font-semibold lg:flex-wrap lg:overflow-visible">
       {PLATFORM_BOARDS.map((item) => {
         const active = current === item.id;
         return (
@@ -63,9 +78,17 @@ export function Subnav({ current }: { current: string }) {
 }
 
 /** Compact source note. Full license and snapshot details live at /boards/about. */
-export function DataNote({ date, stale, douyin = false, partner }: { date?: string | null; stale?: boolean; douyin?: boolean; partner?: "hema" | "xifan" | null }) {
-  const about = aboutPlatformHref(partner === "hema" ? "hema" : partner === "xifan" ? "xifan" : douyin ? "douyin" : "hongguo");
+export function DataNote({ date, stale, douyin = false, partner }: { date?: string | null; stale?: boolean; douyin?: boolean; partner?: "hema" | "xifan" | "lppdj" | null }) {
+  const about = aboutPlatformHref(partner === "hema" ? "hema" : partner === "xifan" ? "xifan" : partner === "lppdj" ? "lppdj" : douyin ? "douyin" : "hongguo");
   const link = <IntentLink to={about} className="ml-1 text-ink-3 underline-offset-2 hover:underline">数据说明</IntentLink>;
+  if (partner === "lppdj") {
+    return (
+      <p className="mt-1.5 text-ui-caption leading-relaxed text-ink-4">
+        绿泡泡分榜有热榜、口碑榜、漫剧榜、总榜、新剧榜、热搜榜，每种取已采集的最新一期第 1–30 名。只有热榜再分日榜、周榜、月榜和全部、真人、AI。有本期热度原文时标成本期热度；本期为空时改展示 catalog 的历史最高热度。0 和空值都不当成热度。不是实时榜。
+        {link}
+      </p>
+    );
+  }
   if (partner === "hema") {
     return (
       <p className="mt-1.5 text-ui-caption leading-relaxed text-ink-4">

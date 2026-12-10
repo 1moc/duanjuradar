@@ -12,6 +12,7 @@ export default defineModule({
       id: "drama-boards-layout",
       pages: [
         { path: "boards", file: "web/overview.tsx" },
+        { path: "boards/lppdj", file: "web/lpp-overview.tsx", id: "boards-lppdj" },
         { path: "boards/lists", file: "web/lists.tsx", id: "boards-lists" },
         { path: "boards/lists/:boardId", file: "web/lists.tsx", id: "boards-lists-board" },
         { path: "boards/actors", file: "web/actors.tsx" },
@@ -24,6 +25,7 @@ export default defineModule({
         { path: "boards/library/douyin", file: "web/library.tsx", id: "boards-library-douyin" },
         { path: "boards/library/hema", file: "web/library.tsx", id: "boards-library-hema" },
         { path: "boards/library/xifan", file: "web/library.tsx", id: "boards-library-xifan" },
+        { path: "boards/library/lppdj", file: "web/library.tsx", id: "boards-library-lppdj" },
         { path: "boards/journal", file: "web/journal.tsx" },
         { path: "boards/journal/archive", file: "web/journal-archive.tsx", id: "boards-journal-archive" },
         { path: "boards/journal/:slug", file: "web/journal-issue.tsx" },

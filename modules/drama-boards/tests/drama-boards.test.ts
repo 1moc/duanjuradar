@@ -113,6 +113,7 @@ test("the site lists this module in all three module registries and keeps offici
   assert.ok(layout && "layout" in layout);
   assert.deepEqual(layout.pages.map((p) => p.path), [
     "boards",
+    "boards/lppdj",
     "boards/lists",
     "boards/lists/:boardId",
     "boards/actors",
@@ -125,6 +126,7 @@ test("the site lists this module in all three module registries and keeps offici
     "boards/library/douyin",
     "boards/library/hema",
     "boards/library/xifan",
+    "boards/library/lppdj",
     "boards/journal",
     "boards/journal/archive",
     "boards/journal/:slug",

@@ -26,7 +26,7 @@ export function boardJournalDayPath(date: string | null | undefined): string | n
   return `/boards/journal/day-${date}`;
 }
 
-export function aboutPlatformHref(platform: PlatformId): string {
+export function aboutPlatformHref(platform: PlatformId | "lppdj"): string {
   return `/boards/about#${platform}`;
 }
 

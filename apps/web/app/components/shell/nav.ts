@@ -42,10 +42,10 @@ const PRIMARY: NavItem[] = [
       label: item.label,
       icon: IconFlame,
       end: item.id === "hongguo",
-      covers: item.id === "hongguo" ? HONGUO_COVERS : undefined,
+      covers: item.id === "hongguo" ? HONGUO_COVERS : item.id === "lppdj" ? ["/boards/lists/lppdj"] : undefined,
     })),
   },
-  { to: "/boards/library", label: "剧库", icon: IconGrid, covers: ["/boards/dramas", "/boards/library/douyin", "/boards/library/hema", "/boards/library/xifan"] },
+  { to: "/boards/library", label: "剧库", icon: IconGrid, covers: ["/boards/dramas", "/boards/library/douyin", "/boards/library/hema", "/boards/library/xifan", "/boards/library/lppdj"] },
 ];
 
 const DOWNLOADS: NavItem = { to: "/boards/downloads", label: "数据下载", icon: IconDownload };

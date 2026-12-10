@@ -50,7 +50,12 @@ type Drama = {
   related?: Related[];
   fetchedAt?: string;
   date?: string | null;
-  platform?: "hongguo" | "douyin" | "hema" | "xifan";
+  platform?: "hongguo" | "douyin" | "hema" | "xifan" | "lppdj";
+  chart?: Array<{ label: string; period: string | null; rank: number | null; heatText: string | null; heatKind?: "period" | "peak" | null; href: string }>;
+  profileText?: string | null;
+  movementText?: string | null;
+  theater?: string | null;
+  sourceName?: string | null;
   fields?: Field[];
   chapters?: Chapter[];
   followCount?: string | null;
@@ -115,6 +120,7 @@ function numericDeltas(latest: Record<string, unknown> | undefined): Record<stri
 }
 
 function dramaFacts(data: Drama) {
+  if (data.platform === "lppdj") return { profile: data.profileText ?? "", movement: data.movementText ?? "" };
   const platform: PlatformId | null = data.platform === "douyin" || data.platform === "hema" || data.platform === "xifan" || data.platform === "hongguo"
     ? data.platform
     : "hongguo";
@@ -138,7 +144,7 @@ export function meta({ loaderData }: { loaderData?: Drama }) {
   const desc = (`${facts.profile} ${facts.movement} ${synopsis || `${loaderData.title}的公开快照条目，含已发布排名与标签。不是实时排行，也不表示本站评分。`}`).replace(/\s+/g, " ").trim().slice(0, 160);
   const series = tvSeriesLd(loaderData);
   return pageMeta({
-    title: `${loaderData.title} · 剧集`,
+    title: loaderData.platform === "lppdj" ? `${loaderData.title} · 绿泡泡短剧` : `${loaderData.title} · 剧集`,
     description: desc,
     path: `/boards/dramas/${loaderData.id}`,
     keywords: SEO_KEYWORDS.library,
@@ -149,7 +155,7 @@ export function meta({ loaderData }: { loaderData?: Drama }) {
       breadcrumbLd([
         { name: SITE.name, path: "/" },
         { name: "短剧榜单", path: "/boards" },
-        { name: "短剧库", path: "/boards/library" },
+        { name: loaderData.platform === "lppdj" ? "绿泡泡短剧库" : "短剧库", path: loaderData.platform === "lppdj" ? "/boards/library/lppdj" : "/boards/library" },
         { name: loaderData.title, path: `/boards/dramas/${loaderData.id}` },
       ]),
       {
@@ -232,13 +238,14 @@ export default function DramaDetailPage() {
   const [copied, setCopied] = useState(false);
   const [coverFailed, setCoverFailed] = useState(false);
   const douyin = data.platform === "douyin";
+  const lpp = data.platform === "lppdj";
   const partner = data.platform === "hema" || data.platform === "xifan" ? data.platform : null;
-  const watch = partner ? verifiedPartnerLink(partner, data.id, data.watch_url) : douyin ? verifiedDouyinLink(data.id, data.watch_url) : verifiedHongguoLink(data.watch_url);
-  const libraryTo = partner === "hema" ? "/boards/library/hema" : partner === "xifan" ? "/boards/library/xifan" : douyin ? "/boards/library/douyin" : "/boards/library";
-  const libraryLabel = partner === "hema" ? "河马剧库" : partner === "xifan" ? "西饭剧库" : douyin ? "抖音剧库" : "短剧库";
+  const watch = lpp ? null : partner ? verifiedPartnerLink(partner, data.id, data.watch_url) : douyin ? verifiedDouyinLink(data.id, data.watch_url) : verifiedHongguoLink(data.watch_url);
+  const libraryTo = lpp ? "/boards/library/lppdj" : partner === "hema" ? "/boards/library/hema" : partner === "xifan" ? "/boards/library/xifan" : douyin ? "/boards/library/douyin" : "/boards/library";
+  const libraryLabel = lpp ? "绿泡泡短剧库" : partner === "hema" ? "河马剧库" : partner === "xifan" ? "西饭剧库" : douyin ? "抖音剧库" : "短剧库";
   const kind = data.kind ? (KIND_LABEL[data.kind] ?? data.kind) : null;
   const metrics = data.metrics ?? { heat: null, fav: null, like: null, rating: null };
-  const kpis: Array<[string, string, string]> = partner
+  const kpis: Array<[string, string, string]> = lpp || partner
     ? (data.fields ?? []).slice(0, 4).map((field) => [field.label, field.value, ""] as [string, string, string])
     : douyin
     ? [
@@ -261,7 +268,9 @@ export default function DramaDetailPage() {
     setCopied(true);
   }
   const facts = dramaFacts(data);
-  const metaLine = partner
+  const metaLine = lpp
+    ? [data.meta.tags.slice(0, 3).join(" / ") || null, data.meta.episodes != null ? `${data.meta.episodes} 集` : null, data.theater, data.sourceName && data.sourceName !== data.theater ? data.sourceName : null].filter(Boolean).join("　/　")
+    : partner
     ? [data.meta.tags.slice(0, 3).join(" / ") || null, data.meta.episodes != null ? `${data.meta.episodes} 集` : null, data.statusDesc, partner === "xifan" && data.provider ? `${data.provider} · ${data.externalId}` : null].filter(Boolean).join("　/　")
     : douyin
     ? [data.meta.tags.slice(0, 3).join(" / ") || null, data.meta.episodes != null ? `${data.meta.episodes} 集` : null, data.account ? `账号 ${data.account}` : null].filter(Boolean).join("　/　")
@@ -271,7 +280,7 @@ export default function DramaDetailPage() {
       <PhoneBar
         back={{ to: libraryTo, label: libraryLabel }}
         title={data.title}
-        actions={partner ? <BarButton label={copied ? "已复制" : "复制链接"} onClick={copyLink}><IconCopy size={20} /></BarButton> : <SharePosterActions src={`/og/boards/dramas/${encodeURIComponent(data.id)}.png`} title={data.title} fileName={`短剧雷达-${data.title}.png`} extraBar={<BarButton label={copied ? "已复制" : "复制链接"} onClick={copyLink}><IconCopy size={20} /></BarButton>} />}
+        actions={partner || lpp ? <BarButton label={copied ? "已复制" : "复制链接"} onClick={copyLink}><IconCopy size={20} /></BarButton> : <SharePosterActions src={`/og/boards/dramas/${encodeURIComponent(data.id)}.png`} title={data.title} fileName={`短剧雷达-${data.title}.png`} extraBar={<BarButton label={copied ? "已复制" : "复制链接"} onClick={copyLink}><IconCopy size={20} /></BarButton>} />}
       />
       <div className="dj-crumb dc-detail-crumb pt-3 lg:pt-1">
         <span>
@@ -292,7 +301,7 @@ export default function DramaDetailPage() {
           )}
         </div>
         <div className="min-w-0">
-          <p className="dc-kicker">DRAMA PROFILE / 公开快照</p>
+          <p className="dc-kicker">{lpp ? "绿泡泡短剧 / 剧集详情" : "DRAMA PROFILE / 公开快照"}</p>
           <h1 data-page-title="">{data.title}</h1>
           {metaLine ? <p className="metadata">{metaLine}</p> : null}
           {facts.profile ? <p className="mt-2 text-ui-label leading-relaxed text-ink-2" data-rank-profile="">{facts.profile}</p> : null}
@@ -302,7 +311,9 @@ export default function DramaDetailPage() {
             {(data.meta.detail_tags ?? []).filter((t) => !data.meta.tags.includes(t)).slice(0, 6).map((tag) => <span key={tag}>{tag}</span>)}
           </div>
           <div className="dc-detail-actions">
-            {watch ? (
+            {lpp ? (
+              <p>这份资料没有可核对的观看链接。</p>
+            ) : watch ? (
               <a className="dc-watch" href={watch} target="_blank" rel="noopener noreferrer" data-watch-cta="">
                 {partner ? null : <img src={douyin ? "/douyin-logo.svg" : "/boards-app/assets/hongguo-app-logo.png"} width={20} height={20} alt={douyin ? "抖音" : "红果短剧"} />}
                 {partner === "hema" ? "去河马观看" : partner === "xifan" ? "去西饭观看" : douyin ? "去抖音观看" : "去红果观看"}
@@ -311,7 +322,8 @@ export default function DramaDetailPage() {
               <p>{partner === "xifan" ? "西饭没有公开的单剧网页，不能从这里跳到这一部。" : partner === "hema" ? "暂无已核对的河马观看链接" : douyin ? "暂无已收录的抖音观看链接" : "暂无已收录的红果观看链接"}</p>
             )}
             {partner === "xifan" && officialSiteHref(data.officialSite) ? <a className="dc-cast-jump" href={officialSiteHref(data.officialSite)!} target="_blank" rel="noopener noreferrer">西饭官网</a> : null}
-            {partner ? null : <span className="hidden lg:inline-flex items-center"><SharePosterButton src={`/og/boards/dramas/${encodeURIComponent(data.id)}.png`} title={data.title} fileName={`短剧雷达-${data.title}.png`} /></span>}
+            {partner || lpp ? null : <span className="hidden lg:inline-flex items-center"><SharePosterButton src={`/og/boards/dramas/${encodeURIComponent(data.id)}.png`} title={data.title} fileName={`短剧雷达-${data.title}.png`} /></span>}
+            {lpp && data.externalId ? <p className="text-ui-caption text-ink-4">playletId {data.externalId}</p> : null}
             {credits.length > 0 ? <a className="dc-cast-jump" href="#cast">演员表（{credits.length}）</a> : null}
           </div>
         </div>
@@ -327,15 +339,25 @@ export default function DramaDetailPage() {
       </dl>
       <div className="dc-detail-body">
         <section className="dj-panel">
-          {partner ? <PartnerTrend data={data} /> : <TrendChart points={data.points} rankLabels={douyin ? { hot: "热剧榜", newest: "新剧榜" } : undefined} />}
+          {lpp ? <LppTrend data={data} /> : partner ? <PartnerTrend data={data} /> : <TrendChart points={data.points} rankLabels={douyin ? { hot: "热剧榜", newest: "新剧榜" } : undefined} />}
         </section>
         <div className="dc-detail-side">
+        {lpp ? <SynopsisPanel text={data.meta.synopsis} empty="暂无简介" /> : null}
         <section className="dj-panel">
           <div className="dj-brandline"><h2>榜单记录</h2><span className="small-en">RECORD</span></div>
           <table className="dj-rank-record">
-            <thead><tr><th>榜单</th><th>本期</th><th>最好</th><th>在榜</th></tr></thead>
+            <thead><tr><th>榜单</th><th>本期</th><th>{lpp ? "榜期" : "最好"}</th><th>{lpp ? "热度" : "在榜"}</th></tr></thead>
             <tbody>
-              {partner ? (
+              {lpp ? (
+                (data.chart ?? []).map((row) => (
+                  <tr key={row.label}>
+                    <td><IntentLink to={row.href}>{row.label}</IntentLink></td>
+                    <td><b>{row.rank != null ? `#${row.rank}` : "—"}</b></td>
+                    <td>{row.period || "—"}</td>
+                    <td>{row.rank == null ? "—" : row.heatKind === "peak" ? `历史最高 ${row.heatText}` : (row.heatText || "未提供")}</td>
+                  </tr>
+                ))
+              ) : partner ? (
                 <tr>
                   <td>{partner === "hema" ? "河马栏目" : "西饭题材"}</td>
                   <td colSpan={3}>按来源顺序，没有官方名次</td>
@@ -371,15 +393,12 @@ export default function DramaDetailPage() {
             </tbody>
           </table>
         </section>
-        <section className="dj-panel">
-          <div className="dj-brandline"><h2>剧情简介</h2><span className="small-en">STORY</span></div>
-          <p>{data.meta.synopsis || "本剧暂无公开简介。"}</p>
-        </section>
+        {lpp ? null : <SynopsisPanel text={data.meta.synopsis} empty="本剧暂无公开简介。" />}
         </div>
       </div>
       <div className="dj-dossier">
         <section id="cast" className="dj-panel">
-          <div className="dj-brandline"><h2>演员与角色</h2><IntentLink to="/boards/actors">查看演员榜</IntentLink></div>
+          <div className="dj-brandline"><h2>演员与角色</h2>{lpp ? null : <IntentLink to="/boards/actors">查看演员榜</IntentLink>}</div>
           {credits.length ? (
             <div className="dj-credit-grid">
               {credits.map((c) => {
@@ -397,7 +416,7 @@ export default function DramaDetailPage() {
                 return <span key={c.id}>{named}</span>;
               })}
             </div>
-          ) : <p>快照里暂无演员署名。</p>}
+          ) : <p>{lpp ? "这份资料没有演员署名。" : "快照里暂无演员署名。"}</p>}
         </section>
         <section className="dj-panel">
           <h2>相关短剧</h2>
@@ -442,8 +461,34 @@ export default function DramaDetailPage() {
           {partner === "hema" && (data.chapters ?? []).some((chapter) => chapter.videoStarsNum) ? <p className="mt-1 text-ui-caption text-ink-4">星标展示是来源原文字段，没有被当成播放量或收藏。</p> : null}
         </section>
       ) : null}
-      <DataNote date={snapshotDate} douyin={douyin} partner={partner} />
+      <DataNote date={snapshotDate} douyin={douyin} partner={lpp ? "lppdj" : partner} />
     </div>
+  );
+}
+
+function SynopsisPanel({ text, empty }: { text?: string | null; empty: string }) {
+  return (
+    <section id="story" className="dj-panel">
+      <div className="dj-brandline"><h2>剧情简介</h2><span className="small-en">STORY</span></div>
+      <p data-synopsis="">{text || empty}</p>
+    </section>
+  );
+}
+
+function LppTrend({ data }: { data: Drama }) {
+  const listed = (data.chart ?? []).find((row) => row.rank != null && row.heatText);
+  const peak = data.fields?.find((field) => field.label === "历史最高热度")?.value ?? null;
+  const value = listed?.heatText || peak;
+  return (
+    <>
+      <div className="dj-brandline dj-sect dc-trend-head"><h2>历史趋势</h2></div>
+      <p className="dc-trend-note">文件里每种组合只有已采集的最新一期，这里不补过去的点。</p>
+      <div className="dc-trend-single">
+        <strong>{value || "—"}</strong>
+        <span>{listed?.heatKind === "peak" ? "历史最高热度" : listed?.heatText ? `${listed.label}本期热度` : peak ? "历史最高热度" : "本期还没有可画成曲线的数字"}</span>
+        {listed?.period ? <time>{listed.period}</time> : null}
+      </div>
+    </>
   );
 }
 

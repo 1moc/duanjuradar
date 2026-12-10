@@ -142,6 +142,24 @@ export function RssPanel(props: AgentPanelProps) {
       </div>
       {TAG && <p className="mt-3 text-ui-caption-lg text-ink-4">{TAG.rss}</p>}
 
+      {AGENT_PARTS.flatMap((part) => part.rssGroups ?? []).map((group) => (
+        <Block key={group.title} id={group.id} title={group.title}>
+          <p>{group.intro}</p>
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {group.feeds.map((feed) => (
+              <div key={feed.path} className="card flex flex-col p-4">
+                <span className="text-ui-body font-semibold text-ink">{feed.name}</span>
+                <p className="mt-1 flex-1 text-ui-label leading-[1.7] text-ink-3">{feed.desc}</p>
+                <div className="mt-3 flex items-center gap-2 border-t border-line-soft pt-3">
+                  <code className="mono min-w-0 flex-1 truncate text-ui-caption text-ink-4">{base}{feed.path}</code>
+                  <CopyButton text={addressOf(props, feed.path)} label="复制地址" className="shrink-0" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </Block>
+      ))}
+
       <Block title="按分类订阅">
         <Table
           head={["分类", "摘要", "全文"]}
@@ -179,7 +197,7 @@ export function ApiPanel(props: AgentPanelProps) {
   return (
     <>
       <PanelHead label={`REST API · ${V}`} title="匿名 GET，拿来就能用">
-        不用 token；浏览器跨域、curl 和各语言默认的 HTTP 客户端都能直接调。路径是 /api/v1，字段和错误码以 <a href="/openapi-v1.json" className={link}>OpenAPI</a> 为准。
+        不用 token；浏览器跨域、curl 和各语言默认的 HTTP 客户端都能直接调。资讯、热点、日报、周报和月报的路径是 /api/v1，字段和错误码以 <a href="/openapi-v1.json" className={link}>OpenAPI</a> 为准。短剧榜单的路径是 /api/drama-boards，读已发布的公开快照，不在这份 OpenAPI 里。
       </PanelHead>
       <CodeBlock className="mt-6" title="第一个请求" lang="bash" code={`${curl} '${items}'`} />
 

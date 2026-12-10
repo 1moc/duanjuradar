@@ -81,6 +81,8 @@ export interface AgentPart {
   mcpTroubles?: ReactNode[];
   /** What the RSS panel's opening sentence goes on to say, a clause each after "；". */
   rssLead?: string[];
+  /** Feed groups drawn after the main cards, before 按分类订阅. */
+  rssGroups?: Array<{ id?: string; title: string; intro: string; feeds: Array<{ name: string; path: string; desc: string }> }>;
   /** The API panel's table: a group of its addresses. */
   api?: { group: string; rows: Array<[path: string, does: string, often: string]> };
   /** The API panel's usage tabs: one each, after the engine's. */

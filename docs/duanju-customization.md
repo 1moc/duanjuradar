@@ -136,7 +136,7 @@ Google 发布商 / AdSense 政策（用于撰写隐私与条款；本站目前�
 - 接口：`GET /api/drama-boards/{overview,lists,movers,potential,tags}`。上游失败或空数据时仍返回 HTTP 200，正文 `ok: false` 或 `empty: true`，供页面展示真实错误态/空态，不编造排名。
 - 页面：`/boards`（总览）、`/boards/lists`（四个官方榜完整排名）、`/boards/movers`（飙升）、`/boards/potential`（潜力新剧）、`/boards/tags`（题材冷热）。
 - 读取地址默认 `https://sentdz.github.io/drama-radar`，可用环境变量 `DRAMA_BOARDS_SOURCE_URL` 覆盖。API 进程用 `guardedFetch` 拉取，缓存约 15 分钟（失败缓存约 1 分钟），不把上游 JSON 提交进 git。
-- 不新增 MCP 工具，避免扩大契约。未增加 worker/cron：按需读取并缓存即可。
+- 不新增 MCP 工具，避免扩大契约。（2026-12-10 起见文末「Agent 接入里的短剧榜单」：只读已发布快照，不新开采集。）未增加 worker/cron：按需读取并缓存即可。
 
 若生产环境无法访问 `sentdz.github.io`，应停止并报告，而不是改去抓取红果官网或移植上游分析代码。
 
@@ -175,3 +175,12 @@ Google 发布商 / AdSense 政策（用于撰写隐私与条款；本站目前�
 因此本轮**没有新增自动采集源**。三篇已核实正文的文章通过框架支持的 `external` + `upsertMaterial`（与 `POST /api/ingest/items` 同一入库入口）做**一次人工补录**，信源 id 为 `external-manual-verified-20261123`，参与方式 `editorial`，站点全文和转载全文均关闭，只保留标题、原文时间、出处和原文链接，`body_status=none`，不抓取、不存储全文（每经网与河南日报网版权声明禁止未经授权转载、摘编或镜像）。采集方式标记为 `first-import`；按现有 48 小时规则，这三篇在补录时均未超过发现与发表间隔，**不是** historical，不会被改成“非历史”标签，也不手造精选或热度。
 
 可回退脚本：`scripts/ops-ingest-verified-industry-20261123.ts`（及对应 `.rollback.sql`）。已排队的历史官方分析任务可用 `scripts/ops-retune-historical-priority-20261123.sql` 把优先级从 1 调到 -1，不改 11:41 的重试时间。
+
+## Agent 接入里的短剧榜单（2026-12-10）
+
+2026-11-23 写过「不新增 MCP 工具」。从这一版起，`/agent` 的 MCP、RSS、REST API 三个页签都能读已经发布的短剧榜单快照。仍然不新开采集，不改定时任务，也不把榜单写进 `/openapi-v1.json`。
+
+- MCP 增加一个工具 `duanjuradar_get_boards`（工具数从 7 变为 8）。参数：`platform`（默认 hongguo）、`list`、抖音 `topic`、西饭 `genre`、`limit`（1–30，默认 10）。红果四个热播榜和抖音热剧榜、新剧榜保留官方名次；抖音推荐榜、专题榜以及河马、西饭按来源顺序，不输出名次。缺失指标保持缺失，不写成 0。不返回会过期的抖音封面链接。
+- RSS 增加 `/feed/boards.xml`。每个平台每个榜单每天一条，正文列前 10 部。guid 是平台、榜单和数据日期，新的一天才是新条目。不排名的榜在正文里注明按来源顺序。
+- API 页签的「接口一览」列出已有的 `GET /api/drama-boards/lists` 及其 `board`、`list`、`topic`、`col`、`genre` 参数，作为一组「短剧榜单」。不另造 `/api/v1` 榜单 JSON。
+- 模块 ability 还会带出 Markdown 地址 `/api/v1/agent/boards`。引擎这条地址不接受查询参数，所以它只返回默认的红果热播榜前 10 部。换平台用 MCP 参数，或用 `/api/drama-boards/lists`。这份地址没有写进 `openapi-v1.json`：那份文档只描述 `/api/v1`，而榜单 JSON 的失败形态（HTTP 200 且 `ok: false`）也和 v1 不同。

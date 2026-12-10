@@ -5,6 +5,7 @@ import { pageReuse } from "@aihot/web/lib/page-reuse";
 import { breadcrumbLd, pageMeta, webPageLd } from "@aihot/web/lib/seo";
 import { PhoneBar } from "@aihot/web/components/shell/PhoneBar";
 import { IntentLink } from "@aihot/web/components/ui/IntentLink";
+import { latestSnapshotLabel } from "../geo-facts.ts";
 import { formatBeijingStamp } from "./format.ts";
 import { FailureState, errorPayload, isFailure, type Failure } from "./ui.tsx";
 
@@ -23,6 +24,17 @@ type AboutOk = {
   };
   attribution: { license: string; dataUse: string; baseline: string; repo: string; pages?: string };
   sourceNote: string | null;
+  baseline?: { date: string; generatedAt: string | null; historyDays: number; label: "初始基准" } | null;
+  platforms?: Array<{
+    id: string;
+    name: string;
+    source: string;
+    coverage: string;
+    metrics: string;
+    latestDate: string | null;
+    fetchedAt: string | null;
+    tracked: string | null;
+  }>;
 };
 type About = AboutOk | Failure;
 
@@ -34,11 +46,11 @@ export async function loader({ request }: { request: Request }) {
 export function meta() {
   return pageMeta({
     title: "数据说明 · 短剧榜单",
-    description: "短剧榜单与短剧排行榜公开快照的数据日期、来源与使用限制。本栏目不是实时排行。",
+    description: "红果、抖音、河马、西饭公开快照的来源、覆盖、指标和最近成功快照。红果捆绑快照若在，会标明初始基准。本栏目不是实时排行。",
     path: "/boards/about",
     keywords: SEO_KEYWORDS.boards,
     jsonLd: [
-      webPageLd({ path: "/boards/about", name: "数据说明 · 短剧榜单", description: "短剧榜单与短剧排行榜公开快照的数据日期、来源与使用限制。本栏目不是实时排行。", keywords: SEO_KEYWORDS.boards }),
+      webPageLd({ path: "/boards/about", name: "数据说明 · 短剧榜单", description: "红果、抖音、河马、西饭公开快照的来源、覆盖、指标和最近成功快照。红果捆绑快照若在，会标明初始基准。本栏目不是实时排行。", keywords: SEO_KEYWORDS.boards }),
       breadcrumbLd([{ name: SITE.name, path: "/" }, { name: "短剧榜单", path: "/boards" }, { name: "数据说明", path: "/boards/about" }]),
     ],
   });
@@ -55,14 +67,35 @@ export default function BoardsAboutPage() {
           短剧榜单转载已发布的公开快照，用来对照官方热播榜的历史情况。数字和名次以快照为准，不是本站实时排行，也不是本站评分或搜索排名承诺。
         </p>
         {isFailure(data) ? <FailureState data={data} /> : (
-          <dl className="mt-6 divide-y divide-line-soft overflow-hidden rounded-card border border-line bg-surface text-ui-label">
-            <Row label="数据来源" value={data.status.sourceLabel ?? "未标注"} />
-            <Row label="数据日期" value={data.status.latestDate ?? "未公布"} />
-            <Row label="快照生成" value={formatBeijingStamp(data.status.generatedAt)} />
-            <Row label="已追踪天数" value={String(data.status.historyDays)} />
-            <Row label="本站读取" value={formatBeijingStamp(data.fetchedAt)} />
-            <Row label="基准提交" value={data.attribution.baseline} />
-          </dl>
+          <>
+            {data.baseline ? (
+              <p className="mt-4 text-ui-body leading-relaxed text-ink">
+                <strong>初始基准。</strong>
+                捆绑快照的数据日期是 {data.baseline.date}
+                {data.baseline.generatedAt ? `，生成于 ${formatBeijingStamp(data.baseline.generatedAt)}` : ""}
+                {data.baseline.historyDays > 0 ? `，当时已追踪 ${data.baseline.historyDays} 天` : ""}。
+                这是初始基准，不是各平台最近一次成功快照。
+              </p>
+            ) : (
+              <p className="mt-4 text-ui-body leading-relaxed text-ink-2">没有读到捆绑快照的数据日期，这里不写初始基准。</p>
+            )}
+            <div className="mt-6 space-y-4">
+              {(data.platforms ?? []).map((platform) => (
+                <section key={platform.id} id={platform.id} className="scroll-mt-24 rounded-card border border-line bg-surface px-4 py-4">
+                  <h2 className="text-ui-body font-bold text-ink">{platform.name}</h2>
+                  <dl className="mt-3 space-y-3 text-ui-label leading-relaxed">
+                    <Fact label="来源" value={platform.source} />
+                    <Fact label="覆盖" value={platform.coverage} />
+                    <Fact label="指标" value={platform.metrics} />
+                    <Fact label="最近成功快照" value={latestSnapshotLabel(platform.latestDate)} />
+                    {platform.fetchedAt ? <Fact label="快照时间" value={formatBeijingStamp(platform.fetchedAt)} /> : null}
+                    {platform.tracked ? <Fact label="追踪" value={platform.tracked} /> : null}
+                  </dl>
+                </section>
+              ))}
+            </div>
+            <p className="mt-4 text-ui-label leading-relaxed text-ink-3 break-all">基准提交 {data.attribution.baseline}</p>
+          </>
         )}
         {data.ok && (
           <section className="mt-8 space-y-3 text-ui-body leading-relaxed text-ink-2">
@@ -88,11 +121,11 @@ export default function BoardsAboutPage() {
   );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+function Fact({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex justify-between gap-4 px-4 py-2.5">
+    <div>
       <dt className="text-ink-3">{label}</dt>
-      <dd className="text-right text-ink">{value}</dd>
+      <dd className="mt-0.5 text-ink">{value}</dd>
     </div>
   );
 }

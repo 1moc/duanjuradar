@@ -3,8 +3,10 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { REPO_ROOT } from "@aihot/backend/config";
 import { EDITION_PUBLIC_DIR, editionStatus } from "../edition-status.ts";
-import { parseBoards, snapshotPublicPath } from "./client.ts";
+import { describePlatforms, hongguoDayPage, snapshotDay, type DayFacts } from "../geo-facts.ts";
+import { parseBoards, parseStatus, snapshotPublicPath } from "./client.ts";
 import { EDITION_ATTRIBUTION } from "./format.ts";
+import { loadHemaCatalog, loadXifanCatalog } from "./partners.ts";
 import { officialWatchUrl } from "./watch.ts";
 import type { LoadResult } from "./types.ts";
 
@@ -129,6 +131,7 @@ export type JournalBody = JournalIssue & {
   titles?: number | null;
   prev_slug: string | null;
   next_slug: string | null;
+  dayFacts: DayFacts | null;
 };
 
 const asRecord = (v: unknown): Record<string, unknown> | null =>
@@ -627,6 +630,11 @@ export function loadJournal(slug: string): LoadResult<JournalBody> {
   });
   const start = asStr(raw?.start) ?? date;
   const end = asStr(raw?.end) ?? start;
+  const resolvedKind = raw ? issueKind(safe, asStr(raw.type)) : kind;
+  const parsedBoards = resolvedKind === "day" ? loadParsedBoards() : null;
+  const dayFacts = resolvedKind === "day"
+    ? hongguoDayPage(parsedBoards?.ok ? parsedBoards.data : null, start)
+    : null;
   const headline = asStr(raw?.headline);
   const title = headline
     ? `短剧观察 · ${kind === "day" ? "日报" : kind === "week" ? "周报" : kind === "month" ? "月报" : "期刊"}｜${headline}`
@@ -660,11 +668,66 @@ export function loadJournal(slug: string): LoadResult<JournalBody> {
     titles: asNum(raw?.titles),
     prev_slug: prev?.slug ?? null,
     next_slug: next?.slug ?? null,
+    dayFacts,
   }, rel);
+}
+
+function readDouyinStamp(): { date: string | null; fetchedAt: string | null } {
+  const file = path.join(ROOT, "data/douyin/catalog.json");
+  if (!existsSync(file)) return { date: null, fetchedAt: null };
+  try {
+    const catalog = JSON.parse(readFileSync(file, "utf8")) as { updated_at?: unknown };
+    const updated = typeof catalog.updated_at === "string" ? catalog.updated_at : null;
+    return { date: snapshotDay(updated), fetchedAt: updated };
+  } catch {
+    return { date: null, fetchedAt: null };
+  }
+}
+
+function partnerCounts(kind: "hema" | "xifan"): { date: string | null; fetchedAt: string | null; columns: number | null; titles: number | null; genres: number | null } {
+  const snap = kind === "hema" ? loadHemaCatalog() : loadXifanCatalog();
+  if (!snap.ok) return { date: null, fetchedAt: null, columns: null, titles: null, genres: null };
+  const fetchedAt = snap.data.fetchedAt || null;
+  if (kind === "hema" && "columns" in snap.data && "books" in snap.data) {
+    return {
+      date: snapshotDay(fetchedAt),
+      fetchedAt,
+      columns: snap.data.columns.length,
+      titles: Object.keys(snap.data.books).length,
+      genres: null,
+    };
+  }
+  if (kind === "xifan" && "genres" in snap.data && "shows" in snap.data) {
+    return {
+      date: snapshotDay(fetchedAt),
+      fetchedAt,
+      columns: null,
+      titles: Object.keys(snap.data.shows).length,
+      genres: snap.data.genres.length,
+    };
+  }
+  return { date: snapshotDay(fetchedAt), fetchedAt, columns: null, titles: null, genres: null };
 }
 
 export function aboutPayload() {
   const status = editionStatus();
+  const manifest = existsSync(path.join(ROOT, "data/manifest.json"));
+  const liveRaw = readJson("data/hongguo/status.json");
+  const live = liveRaw ? parseStatus(liveRaw) : null;
+  const hema = partnerCounts("hema");
+  const xifan = partnerCounts("xifan");
+  const facts = describePlatforms({
+    baseline: manifest && status.latestDate ? { date: status.latestDate, generatedAt: status.generatedAt, historyDays: status.historyDays } : null,
+    hongguo: live ? {
+      date: live.latest_date,
+      fetchedAt: live.fetched_at,
+      historyDays: live.history_days,
+      boards: Object.values(live.boards).map((board) => ({ label: board.label, count: board.count ?? null, labelDate: board.label_date ?? null })),
+    } : null,
+    douyin: readDouyinStamp(),
+    hema: { date: hema.date, fetchedAt: hema.fetchedAt, columns: hema.columns, titles: hema.titles },
+    xifan: { date: xifan.date, fetchedAt: xifan.fetchedAt, genres: xifan.genres, titles: xifan.titles },
+  });
   return {
     ok: true as const,
     fetchedAt: new Date().toISOString(),
@@ -672,6 +735,8 @@ export function aboutPayload() {
     status,
     attribution: EDITION_ATTRIBUTION,
     sourceNote: existsSync(path.join(ROOT, "SOURCE.txt")) ? readFileSync(path.join(ROOT, "SOURCE.txt"), "utf8") : null,
+    baseline: facts.baseline,
+    platforms: facts.platforms,
   };
 }
 

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { IntentLink } from "@aihot/web/components/ui/IntentLink";
 import { Badge } from "@aihot/web/components/ui/Badge";
 import { EmptyState } from "@aihot/web/components/ui/Page";
+import { aboutPlatformHref } from "../geo-facts.ts";
 import { badgeLabel, formatBeijingStamp, formatDelta, formatHeat } from "./format.ts";
 import { BOARDS_NAV_ITEMS, PLATFORM_BOARDS } from "../nav.ts";
 
@@ -63,11 +64,13 @@ export function Subnav({ current }: { current: string }) {
 
 /** Compact source note. Full license and snapshot details live at /boards/about. */
 export function DataNote({ date, stale, douyin = false, partner }: { date?: string | null; stale?: boolean; douyin?: boolean; partner?: "hema" | "xifan" | null }) {
+  const about = aboutPlatformHref(partner === "hema" ? "hema" : partner === "xifan" ? "xifan" : douyin ? "douyin" : "hongguo");
+  const link = <IntentLink to={about} className="ml-1 text-ink-3 underline-offset-2 hover:underline">数据说明</IntentLink>;
   if (partner === "hema") {
     return (
       <p className="mt-1.5 text-ui-caption leading-relaxed text-ink-4">
         河马栏目来自 kuaikaw.cn 首页公开栏目，顺序与来源一致。关注是来源展示文本。没有播放量、评分或官方名次，这里不补。
-        <IntentLink to="/boards/about" className="ml-1 text-ink-3 underline-offset-2 hover:underline">数据说明</IntentLink>
+        {link}
       </p>
     );
   }
@@ -75,7 +78,7 @@ export function DataNote({ date, stale, douyin = false, partner }: { date?: stri
     return (
       <p className="mt-1.5 text-ui-caption leading-relaxed text-ink-4">
         西饭按来源叶子题材排列，热度是展示文本，追剧是来源数字。同名剧用 source 和剧目编号区分。没有官方名次，这里不编。
-        <IntentLink to="/boards/about" className="ml-1 text-ink-3 underline-offset-2 hover:underline">数据说明</IntentLink>
+        {link}
       </p>
     );
   }
@@ -83,7 +86,7 @@ export function DataNote({ date, stale, douyin = false, partner }: { date?: stri
     return (
       <p className="mt-1.5 text-ui-caption leading-relaxed text-ink-4">
         抖音数据来自官方「抖音短剧榜」H5 游客接口的公开快照（最热 7 部、最新 4 部，推荐与专题只取首屏），不是全平台剧库，也不是实时榜。没有的指标不填写。
-        <IntentLink to="/boards/about" className="ml-1 text-ink-3 underline-offset-2 hover:underline">数据说明</IntentLink>
+        {link}
       </p>
     );
   }
@@ -92,7 +95,7 @@ export function DataNote({ date, stale, douyin = false, partner }: { date?: stri
       {date ? <>数据截至 {date} 的公开快照</> : "公开快照数据"}
       {stale ? "，上游已标记可能过期" : ""}
       ，不是实时排行。
-      <IntentLink to="/boards/about" className="ml-1 text-ink-3 underline-offset-2 hover:underline">数据说明</IntentLink>
+      {link}
     </p>
   );
 }

@@ -36,10 +36,12 @@ export async function loader({ request, params }: { request: Request; params: { 
 
 export function meta({ loaderData }: { loaderData?: Page }) {
   if (!loaderData) return [{ title: SITE.name }, { name: "robots", content: "noindex" }];
-  const excerpt = (loaderData.deck || loaderData.markdown.replace(/^#+\s.*\n/, "").replace(/\s+/g, " ").trim()).slice(0, 160);
+  const excerpt = (loaderData.dayFacts?.lead || loaderData.deck || loaderData.markdown.replace(/^#+\s.*\n/, "").replace(/\s+/g, " ").trim()).slice(0, 160);
   const description = excerpt || "快照附带的已发布观察，不是本站新写评述。";
   const keywords = journalSeoKeywords(loaderData.slug);
-  const title = loaderData.title.includes("短剧观察") ? loaderData.title : `${loaderData.title} · 短剧观察`;
+  const title = loaderData.kind === "day" && loaderData.dayFacts?.heading
+    ? loaderData.dayFacts.heading
+    : loaderData.title.includes("短剧观察") ? loaderData.title : `${loaderData.title} · 短剧观察`;
   return pageMeta({
     title,
     description,

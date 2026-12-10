@@ -10,6 +10,7 @@ import type { Screen } from "../components/shell/screens";
 import { Timeline } from "../features/feed/Timeline";
 import { HotTopics } from "../features/feed/HotTopics";
 import { beijingDate, beijingTime } from "@aihot/contracts/time";
+import { boardJournalDayPath } from "../../../../modules/drama-boards/geo-facts.ts";
 import { ActiveFilters, CategoryTabs, FeedBar } from "../features/feed/Filters";
 
 export const handle: Screen = { tab: "featured", name: "资讯精选" };
@@ -60,6 +61,7 @@ const moreClass = "shrink-0 text-ui-caption-lg font-semibold text-accent hover:u
 
 function HomeBrief({ cards, board }: { cards: TimelineResponse["cards"]; board: BoardOverview | null }) {
   const date = board?.ok ? board.status?.latest_date : null;
+  const journalHref = boardJournalDayPath(date);
   const signals = date && board?.insights?.date === date ? board.insights.items : [];
   return (
     <div className="mb-5 grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
@@ -91,9 +93,12 @@ function HomeBrief({ cards, board }: { cards: TimelineResponse["cards"]; board: 
         <div className={`${headClass} bg-accent-soft`}>
           <div>
             <h2 id="drama-board-signals" className="text-ui-heading-sm font-semibold text-ink">红果榜单异动</h2>
-            <p className="mt-1 text-ui-caption text-ink-3">{date ? `${date} · 公开快照${board?.status?.stale ? "（未更新）" : ""}` : "公开快照，不是实时排行"}</p>
+            <p className="mt-1 text-ui-caption text-ink-3">
+              {journalHref ? <Link to={journalHref}>{date}</Link> : date || "公开快照，不是实时排行"}
+              {date ? ` · 公开快照${board?.status?.stale ? "（未更新）" : ""}` : ""}
+            </p>
           </div>
-          <Link to="/boards" className={moreClass}>榜单总览 →</Link>
+          <Link to={journalHref ?? "/boards"} className={moreClass}>{journalHref ? "当日日报 →" : "榜单总览 →"}</Link>
         </div>
         {signals.some((item) => BOARD_SIGNALS.some(({ kind }) => kind === item.kind)) ? (
           <ul className="divide-y divide-line">

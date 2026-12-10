@@ -153,7 +153,7 @@ export default function BoardsListsPage() {
   const subnav = pathname === "/boards/lists" ? "/boards/lists" : data.ok && !douyin && !partner ? `/boards/lists/${data.board.id}` : "/boards/lists";
   return (
     <div className="pb-10">
-      <PhoneBar back={{ to: "/boards", label: "短剧榜单" }} title={title} actions={posterSrc ? <SharePosterActions src={posterSrc} title={title} fileName={posterFile} /> : undefined} />
+      <PhoneBar back={platformId === "lppdj" ? { to: "/boards/lppdj", label: "榜单总览" } : { to: "/boards", label: "短剧榜单" }} title={title} actions={posterSrc ? <SharePosterActions src={posterSrc} title={title} fileName={posterFile} /> : undefined} />
       <EditionHead
         crumb={<><IntentLink to="/boards">短剧榜单</IntentLink><span> / </span><span>{title}</span></>}
         date={data.ok ? <>数据日期 {data.board.date ?? data.date ?? "未公布"}</> : null}

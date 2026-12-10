@@ -22,7 +22,7 @@ export const PLATFORM_BOARDS = [
   { id: "douyin", to: "/boards/lists/douyin", label: "抖音短剧榜" },
   { id: "hema", to: "/boards/lists/hema", label: "河马短剧榜" },
   { id: "xifan", to: "/boards/lists/xifan", label: "西饭短剧榜" },
-  { id: "lppdj", to: "/boards/lists/lppdj", label: "绿泡泡短剧榜" },
+  { id: "lppdj", to: "/boards/lppdj", label: "绿泡泡短剧榜" },
 ] as const;
 
 /** Siblings of the existing 红果剧库 / 抖音剧库 switch. */

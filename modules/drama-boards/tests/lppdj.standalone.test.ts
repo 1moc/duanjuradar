@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  buildLppSnapshot, latestPeriod, lppBoardHref, lppDramaPayload, lppLibraryPayload, lppListPayload, parseLppId,
+  buildLppSnapshot, latestPeriod, lppBoardHref, lppDramaPayload, lppLibraryPayload, lppListPayload, lppOverviewPayload, parseLppId,
 } from "../backend/lppdj.ts";
 
 function boardRow(partial: Record<string, string>) {
@@ -191,6 +191,40 @@ test("the library keeps every catalog drama and the detail page only shows real 
   assert.equal(parseLppId("lp.1001"), "1001");
   assert.equal(parseLppId("1001"), null);
   assert.equal(parseLppId("hm.1001"), null);
+});
+
+test("the overview keeps each board's own date, leader and genre counts", () => {
+  const snapshot = buildLppSnapshot(
+    dataset("board_daily", [
+      boardRow({}),
+      boardRow({ 日期: "2026-12-10", 筛选条件: JSON.stringify({ popularType: "6" }), playletId: "1001", 剧名: "日榜剧", 排名: "1", 热度原文: "", 热度: "" }),
+    ]),
+    dataset("catalog", [catalogRow({})]),
+    "2026-12-10T00:00:00.000Z",
+    dataset("tag_daily", [
+      { 日期: "2026-12-09", 筛选条件: JSON.stringify({ filterType: "0", popularType: "9", rankType: "day" }), 题材: "都市", 部数: "18", "部数占比(%)": "60.0000", 热度占比: "54" },
+      { 日期: "2026-12-09", 筛选条件: JSON.stringify({ filterType: "0", popularType: "9", rankType: "day" }), 题材: "家庭", 部数: "12", "部数占比(%)": "40" },
+      { 日期: "2026-11", 筛选条件: JSON.stringify({ filterType: "0", popularType: "9", rankType: "month" }), 题材: "古装", 部数: "9", "部数占比(%)": "30" },
+      { 日期: "2026-12-10", 筛选条件: JSON.stringify({ popularType: "6" }), 题材: "都市", 部数: "22", "部数占比(%)": "73.3333", 热度合计: "" },
+    ]),
+  );
+  assert.ok(snapshot);
+  const overview = lppOverviewPayload(snapshot);
+  const hot = overview.boards[0]!;
+  const reputation = overview.boards.find((board) => board.id === "reputation")!;
+  assert.equal(hot.date, "2026-12-09");
+  assert.equal(hot.lead[0]?.heatKind, "period");
+  assert.equal(hot.lead[0]?.heatText, "2.9亿");
+  assert.deepEqual(hot.tags.map((tag) => tag.name), ["都市", "家庭"]);
+  assert.equal(hot.tags[0]?.share, "60%");
+  assert.doesNotMatch(hot.highlight, /古装|上升|落榜|上一期/);
+  assert.match(hot.highlight, /榜首《日榜剧》/);
+  assert.equal(reputation.date, "2026-12-10");
+  assert.notEqual(reputation.date, hot.date);
+  assert.equal(reputation.lead[0]?.heatKind, "peak");
+  assert.equal(reputation.lead[0]?.heatText, "3.3亿");
+  assert.equal(reputation.tags[0]?.share, "73.3%");
+  assert.equal("heatShare" in reputation, false);
 });
 
 test("a mismatched dataset is rejected instead of being shown as a board", () => {

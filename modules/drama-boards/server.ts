@@ -14,7 +14,7 @@ import {
   hemaDramaPayload, hemaLibraryPayload, hemaListPayload, loadHemaCatalog, loadXifanCatalog, parsePartnerId,
   xifanDramaPayload, xifanLibraryPayload, xifanListPayload,
 } from "./backend/partners.ts";
-import { lppAboutPlatform, lppDramaPayload, lppLibraryPayload, lppListPayload, loadLppdj, parseLppCategory, parseLppCycle, parseLppId, parseLppList } from "./backend/lppdj.ts";
+import { lppAboutPlatform, lppDramaPayload, lppLibraryPayload, lppListPayload, lppOverviewPayload, loadLppdj, parseLppCategory, parseLppCycle, parseLppId, parseLppList } from "./backend/lppdj.ts";
 import { beijingDate } from "@aihot/contracts/time";
 import { siteUrl } from "@aihot/backend/publication/links";
 import { boardsAbility, registerBoardsFeed } from "./backend/agent-boards.ts";
@@ -80,6 +80,14 @@ export default defineServerModule({
         source: DEFAULT_SOURCE,
       };
       return reply.header("cache-control", "public, max-age=60, s-maxage=120").send(payload);
+    });
+
+    app.get("/api/drama-boards/lppdj/overview", async (_req, reply) => {
+      const snap = await loadLppdj();
+      if (!snap.ok) return reply.header("cache-control", "public, max-age=30").send({ ...snap, attribution: ATTRIBUTION, source: DEFAULT_SOURCE });
+      return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({
+        ...lppOverviewPayload(snap.data), attribution: ATTRIBUTION, source: DEFAULT_SOURCE,
+      });
     });
 
     app.get("/api/drama-boards/lists", async (req, reply) => {
@@ -308,6 +316,7 @@ export default defineServerModule({
         { loc: "/boards/lists/xifan", changefreq: "daily" as const, priority: 0.5 },
         { loc: "/boards/library/hema", changefreq: "daily" as const, priority: 0.4 },
         { loc: "/boards/library/xifan", changefreq: "daily" as const, priority: 0.4 },
+        { loc: "/boards/lppdj", changefreq: "daily" as const, priority: 0.6 },
         { loc: "/boards/lists/lppdj", changefreq: "daily" as const, priority: 0.5 },
         { loc: "/boards/library/lppdj", changefreq: "daily" as const, priority: 0.4 },
         { loc: "/boards/journal/archive", changefreq: "daily" as const, priority: 0.4 },

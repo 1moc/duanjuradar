@@ -12,6 +12,7 @@ export default defineModule({
       id: "drama-boards-layout",
       pages: [
         { path: "boards", file: "web/overview.tsx" },
+        { path: "boards/lppdj", file: "web/lpp-overview.tsx", id: "boards-lppdj" },
         { path: "boards/lists", file: "web/lists.tsx", id: "boards-lists" },
         { path: "boards/lists/:boardId", file: "web/lists.tsx", id: "boards-lists-board" },
         { path: "boards/actors", file: "web/actors.tsx" },

@@ -7,6 +7,7 @@ import { guardedFetch } from "@aihot/backend/lib/http-fetch";
 export const LPP_ORIGIN = "https://www.lidod.com/lppdj";
 export const LPP_BOARD_URL = `${LPP_ORIGIN}/board_daily.json`;
 export const LPP_CATALOG_URL = `${LPP_ORIGIN}/catalog.json`;
+export const LPP_TAG_URL = `${LPP_ORIGIN}/tag_daily.json`;
 export const LPP_SOURCE_URL = LPP_BOARD_URL;
 
 const SUCCESS_TTL_MS = 15 * 60 * 1000;
@@ -69,11 +70,20 @@ export type LppRank = {
   theater: string | null;
 };
 
+export type LppTagStat = {
+  board: LppListId;
+  period: string;
+  name: string;
+  count: number;
+  share: string | null;
+};
+
 export type LppSnapshot = {
   fetchedAt: string;
   sourceUrl: string;
   dramas: LppDrama[];
   ranks: LppRank[];
+  tags: LppTagStat[];
 };
 
 export type LppLoad =
@@ -243,7 +253,34 @@ function dramaFromRow(row: Record<string, unknown>): LppDrama | null {
   };
 }
 
-export function buildLppSnapshot(boardPayload: unknown, catalogPayload: unknown, fetchedAt: string): LppSnapshot | null {
+function shareText(value: string | null): string | null {
+  if (!value || !/^\d+(?:\.\d+)?$/.test(value)) return null;
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  const rounded = Math.round(n * 10) / 10;
+  const text = Number.isInteger(rounded) ? String(Math.trunc(rounded)) : rounded.toFixed(1);
+  return `${text}%`;
+}
+
+function tagStats(payload: unknown): LppTagStat[] {
+  const rows = asRows(payload, "tag_daily");
+  if (!rows) return [];
+  const out: LppTagStat[] = [];
+  for (const row of rows) {
+    const filter = parseFilter(cell(row, "筛选条件"));
+    const list = filter ? LPP_LISTS.find((item) => item.popularType === filter.popularType) : undefined;
+    if (!filter || !list) continue;
+    if (list.id === "hot" && ((filter.rankType || "day") !== "day" || (filter.filterType || "0") !== "0")) continue;
+    const name = cell(row, "题材");
+    const count = positiveInt(cell(row, "部数"));
+    const period = cell(row, "日期");
+    if (!name || count == null || !period) continue;
+    out.push({ board: list.id, period, name, count, share: shareText(cell(row, "部数占比(%)")) });
+  }
+  return out;
+}
+
+export function buildLppSnapshot(boardPayload: unknown, catalogPayload: unknown, fetchedAt: string, tagPayload: unknown = null): LppSnapshot | null {
   const catalogRows = asRows(catalogPayload, "catalog");
   const boardRows = asRows(boardPayload, "board_daily");
   if (!catalogRows || !boardRows) return null;
@@ -283,7 +320,7 @@ export function buildLppSnapshot(boardPayload: unknown, catalogPayload: unknown,
       theater: cell(row, "剧场") ?? drama?.theater ?? null,
     });
   }
-  return { fetchedAt, sourceUrl: LPP_SOURCE_URL, dramas, ranks };
+  return { fetchedAt, sourceUrl: LPP_SOURCE_URL, dramas, ranks, tags: tagStats(tagPayload) };
 }
 
 export function latestPeriod(snapshot: LppSnapshot, cycle: LppCycle, category: LppCategory): string | null {
@@ -353,6 +390,70 @@ export function lppListPayload(snapshot: LppSnapshot, list: LppListId = "hot", c
     },
     boardIds: [] as Array<{ id: string; label: string; count: number }>,
     empty: rows.length === 0,
+  };
+}
+
+function tagsFor(snapshot: LppSnapshot, list: LppListId, period: string | null) {
+  if (!period) return [];
+  return snapshot.tags
+    .filter((tag) => tag.board === list && tag.period === period)
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "zh-CN"))
+    .slice(0, 5);
+}
+
+function leadRows(snapshot: LppSnapshot, list: LppListId, period: string | null) {
+  if (!period) return [];
+  const dramas = dramaMap(snapshot);
+  return snapshot.ranks
+    .filter((row) => row.board === list && row.period === period && (list !== "hot" || (row.cycle === "day" && row.category === "0")))
+    .sort((a, b) => a.rank - b.rank || a.playletId.localeCompare(b.playletId))
+    .filter((row, index, all) => all.findIndex((item) => item.playletId === row.playletId) === index)
+    .slice(0, 5)
+    .map((row) => {
+      const drama = dramas.get(row.playletId);
+      return {
+        id: row.id,
+        rank: row.rank,
+        title: row.title,
+        cover: drama?.cover ?? null,
+        tags: row.tags.slice(0, 3),
+        heatText: row.heatText ?? drama?.peakHeat ?? null,
+        heatKind: row.heatText ? "period" as const : drama?.peakHeat ? "peak" as const : null,
+      };
+    });
+}
+
+export function lppOverviewPayload(snapshot: LppSnapshot) {
+  const boards = LPP_LISTS.map((item) => {
+    const period = item.id === "hot" ? latestPeriod(snapshot, "day", "0") : latestListPeriod(snapshot, item.id);
+    const lead = leadRows(snapshot, item.id, period);
+    const tags = tagsFor(snapshot, item.id, period);
+    const leader = lead.find((row) => row.rank === 1) ?? null;
+    const tagLine = tags.slice(0, 3).map((tag) => tag.share ? `${tag.name} ${tag.count} 部（${tag.share}）` : `${tag.name} ${tag.count} 部`).join("、");
+    const text = [
+      leader ? `榜首《${leader.title}》。` : "这一期没有第 1 名。",
+      tagLine ? `较多题材：${tagLine}。` : "题材统计里没有可展示的部数。",
+    ].join("");
+    return {
+      id: item.id,
+      label: item.id === "hot" ? "热榜 · 日榜 · 全部" : item.label,
+      shortLabel: item.label,
+      date: period,
+      href: lppBoardHref(item.id),
+      count: snapshot.ranks.filter((row) => row.board === item.id && row.period === period && (item.id !== "hot" || (row.cycle === "day" && row.category === "0"))).length,
+      lead,
+      tags: tags.map((tag) => ({ name: tag.name, count: tag.count, share: tag.share })),
+      highlight: text,
+      leaderId: leader?.id ?? null,
+      cover: leader?.cover ?? null,
+    };
+  });
+  return {
+    ok: true as const,
+    platform: "lppdj" as const,
+    fetchedAt: snapshot.fetchedAt,
+    sourceUrl: snapshot.sourceUrl,
+    boards,
   };
 }
 
@@ -535,14 +636,18 @@ export async function loadLppdj(): Promise<LppLoad> {
   const fetchedAt = new Date().toISOString();
   const get = injected ?? defaultGet;
   try {
-    const [board, catalog] = await Promise.all([get(LPP_BOARD_URL), get(LPP_CATALOG_URL)]);
+    const [board, catalog, tags] = await Promise.all([get(LPP_BOARD_URL), get(LPP_CATALOG_URL), get(LPP_TAG_URL)]);
     if (board.status !== 200 || catalog.status !== 200) {
       const result: LppLoad = { ok: false, reason: "upstream_unavailable", message: "绿泡泡榜单没有返回数据", fetchedAt, sourceUrl: LPP_SOURCE_URL };
       if (cache?.result.ok) return cache.result;
       cache = { at: now, result };
       return result;
     }
-    const data = buildLppSnapshot(JSON.parse(board.body) as unknown, JSON.parse(catalog.body) as unknown, fetchedAt);
+    let tagPayload: unknown = null;
+    if (tags.status === 200) {
+      try { tagPayload = JSON.parse(tags.body) as unknown; } catch { tagPayload = null; }
+    }
+    const data = buildLppSnapshot(JSON.parse(board.body) as unknown, JSON.parse(catalog.body) as unknown, fetchedAt, tagPayload);
     if (!data) {
       const result: LppLoad = { ok: false, reason: "invalid", message: "绿泡泡榜单的数据格式对不上", fetchedAt, sourceUrl: LPP_SOURCE_URL };
       if (cache?.result.ok) return cache.result;

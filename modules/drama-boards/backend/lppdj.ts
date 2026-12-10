@@ -1,6 +1,7 @@
 // 绿泡泡短剧：读取 lidod.com 公开 JSON。打开页面时拉取并短缓存，不写入已有榜单快照，也不进定时任务。
-// 热榜只认 popularType=9 的日榜 / 周榜 / 月榜 × 全部 / 真人 / AI。每种取文件里已采集的最新一期第 1–30 名。
-// 剧库是 catalog 的全部剧目。空字符串视为未提供，不写成 0；没有 https 海报就不给海报。
+// 分榜：热榜 popularType=9（日/周/月 × 全部/真人/AI），以及总榜 3、新剧榜 4、口碑榜 6、热搜榜 7、漫剧榜 8。
+// 每种取文件里已采集的最新一期第 1–30 名。剧库是 catalog 的全部剧目。
+// 空字符串视为未提供，不写成 0，也不用剧库最高热度填榜期热度。没有 https 海报就不给海报。
 import { guardedFetch } from "@aihot/backend/lib/http-fetch";
 
 export const LPP_ORIGIN = "https://www.lidod.com/lppdj";
@@ -24,8 +25,19 @@ export const LPP_CATEGORIES = [
   { id: "2", label: "AI" },
 ] as const;
 
+/** 页面上的分榜顺序。只有热榜再分日/周/月和全部/真人/AI。 */
+export const LPP_LISTS = [
+  { id: "hot", popularType: "9", label: "热榜" },
+  { id: "reputation", popularType: "6", label: "口碑榜" },
+  { id: "comic", popularType: "8", label: "漫剧榜" },
+  { id: "overall", popularType: "3", label: "总榜" },
+  { id: "newest", popularType: "4", label: "新剧榜" },
+  { id: "search", popularType: "7", label: "热搜榜" },
+] as const;
+
 export type LppCycle = (typeof LPP_CYCLES)[number]["id"];
 export type LppCategory = (typeof LPP_CATEGORIES)[number]["id"];
+export type LppListId = (typeof LPP_LISTS)[number]["id"];
 
 export type LppDrama = {
   playletId: string;
@@ -50,8 +62,9 @@ export type LppRank = {
   rank: number;
   heatText: string | null;
   period: string;
-  cycle: LppCycle;
-  category: LppCategory;
+  board: LppListId;
+  cycle: LppCycle | null;
+  category: LppCategory | null;
   tags: string[];
   theater: string | null;
 };
@@ -101,10 +114,15 @@ export function parseLppCategory(value: string): LppCategory | null {
   return LPP_CATEGORIES.some((item) => item.id === value) ? value as LppCategory : null;
 }
 
-export function lppBoardHref(cycle: LppCycle, category: LppCategory): string {
+export function parseLppList(value: string): LppListId | null {
+  return LPP_LISTS.some((item) => item.id === value) ? value as LppListId : null;
+}
+
+export function lppBoardHref(list: LppListId = "hot", cycle: LppCycle = "day", category: LppCategory = "0"): string {
   const query = new URLSearchParams();
-  if (cycle !== "day") query.set("cycle", cycle);
-  if (category !== "0") query.set("cat", category);
+  if (list !== "hot") query.set("list", list);
+  if (list === "hot" && cycle !== "day") query.set("cycle", cycle);
+  if (list === "hot" && category !== "0") query.set("cat", category);
   const text = query.toString();
   return text ? `/boards/lists/lppdj?${text}` : "/boards/lists/lppdj";
 }
@@ -193,8 +211,8 @@ function parseFilter(value: string | null): { popularType: string; rankType: str
     const row = parsed as Record<string, unknown>;
     return {
       popularType: row.popularType == null ? "" : String(row.popularType),
-      rankType: row.rankType == null || row.rankType === "" ? "day" : String(row.rankType),
-      filterType: row.filterType == null || row.filterType === "" ? "0" : String(row.filterType),
+      rankType: row.rankType == null || row.rankType === "" || row.rankType === "None" ? "" : String(row.rankType),
+      filterType: row.filterType == null || row.filterType === "" || row.filterType === "None" ? "" : String(row.filterType),
     };
   } catch {
     return null;
@@ -240,13 +258,14 @@ export function buildLppSnapshot(boardPayload: unknown, catalogPayload: unknown,
   const ranks: LppRank[] = [];
   for (const row of boardRows) {
     const filter = parseFilter(cell(row, "筛选条件"));
-    if (!filter || filter.popularType !== "9") continue;
-    const cycle = parseLppCycle(filter.rankType);
-    const category = parseLppCategory(filter.filterType);
+    const list = filter ? LPP_LISTS.find((item) => item.popularType === filter.popularType) : undefined;
+    if (!filter || !list) continue;
+    const cycle = list.id === "hot" ? parseLppCycle(filter.rankType || "day") : null;
+    const category = list.id === "hot" ? parseLppCategory(filter.filterType || "0") : null;
     const period = cell(row, "日期");
     const playletId = cell(row, "playletId");
     const rank = rankNumber(cell(row, "排名"));
-    if (!cycle || !category || !period || !playletId || !/^\d{1,20}$/.test(playletId) || rank == null) continue;
+    if ((list.id === "hot" && (!cycle || !category)) || !period || !playletId || !/^\d{1,20}$/.test(playletId) || rank == null) continue;
     const drama = byPlaylet.get(playletId);
     const title = cell(row, "剧名") || drama?.title || playletId;
     const tags = splitLabels(cell(row, "题材"));
@@ -257,6 +276,7 @@ export function buildLppSnapshot(boardPayload: unknown, catalogPayload: unknown,
       rank,
       heatText: provided(cell(row, "热度原文")) ?? displayCount(cell(row, "热度")),
       period,
+      board: list.id,
       cycle,
       category,
       tags: tags.length ? tags : drama?.tags ?? [],
@@ -269,7 +289,15 @@ export function buildLppSnapshot(boardPayload: unknown, catalogPayload: unknown,
 export function latestPeriod(snapshot: LppSnapshot, cycle: LppCycle, category: LppCategory): string | null {
   let latest = "";
   for (const row of snapshot.ranks) {
-    if (row.cycle === cycle && row.category === category && row.period > latest) latest = row.period;
+    if (row.board === "hot" && row.cycle === cycle && row.category === category && row.period > latest) latest = row.period;
+  }
+  return latest || null;
+}
+
+function latestListPeriod(snapshot: LppSnapshot, list: LppListId): string | null {
+  let latest = "";
+  for (const row of snapshot.ranks) {
+    if (row.board === list && row.period > latest) latest = row.period;
   }
   return latest || null;
 }
@@ -278,11 +306,13 @@ function dramaMap(snapshot: LppSnapshot): Map<string, LppDrama> {
   return new Map(snapshot.dramas.map((drama) => [drama.playletId, drama]));
 }
 
-export function lppListPayload(snapshot: LppSnapshot, cycle: LppCycle, category: LppCategory) {
-  const period = latestPeriod(snapshot, cycle, category);
+export function lppListPayload(snapshot: LppSnapshot, list: LppListId = "hot", cycle: LppCycle = "day", category: LppCategory = "0") {
+  const chosen = LPP_LISTS.find((item) => item.id === list) ?? LPP_LISTS[0]!;
+  const hot = chosen.id === "hot";
+  const period = hot ? latestPeriod(snapshot, cycle, category) : latestListPeriod(snapshot, chosen.id);
   const dramas = dramaMap(snapshot);
   const rows = snapshot.ranks
-    .filter((row) => row.cycle === cycle && row.category === category && row.period === period)
+    .filter((row) => row.board === chosen.id && row.period === period && (!hot || (row.cycle === cycle && row.category === category)))
     .sort((a, b) => a.rank - b.rank || a.playletId.localeCompare(b.playletId))
     .filter((row, index, list) => list.findIndex((item) => item.playletId === row.playletId) === index)
     .map((row) => {
@@ -310,8 +340,10 @@ export function lppListPayload(snapshot: LppSnapshot, cycle: LppCycle, category:
       label: "绿泡泡短剧榜",
       date: period,
       prev_date: null,
-      cycle,
-      category,
+      list: chosen.id,
+      listLabel: chosen.label,
+      cycle: hot ? cycle : null,
+      category: hot ? category : null,
       period,
       ranked: true,
       rows,
@@ -364,19 +396,33 @@ export function lppLibraryPayload(snapshot: LppSnapshot, q: string, category: st
 }
 
 function placements(snapshot: LppSnapshot, playletId: string) {
-  return LPP_CYCLES.flatMap((cycle) => LPP_CATEGORIES.map((category) => {
+  const hot = LPP_CYCLES.flatMap((cycle) => LPP_CATEGORIES.map((category) => {
     const period = latestPeriod(snapshot, cycle.id, category.id);
     const row = period
-      ? snapshot.ranks.find((item) => item.playletId === playletId && item.cycle === cycle.id && item.category === category.id && item.period === period)
+      ? snapshot.ranks.find((item) => item.playletId === playletId && item.board === "hot" && item.cycle === cycle.id && item.category === category.id && item.period === period)
       : undefined;
     return {
-      label: lppComboLabel(cycle.id, category.id),
+      label: `热榜 · ${lppComboLabel(cycle.id, category.id)}`,
       period,
       rank: row?.rank ?? null,
       heatText: row?.heatText ?? null,
-      href: lppBoardHref(cycle.id, category.id),
+      href: lppBoardHref("hot", cycle.id, category.id),
     };
   }));
+  const others = LPP_LISTS.filter((item) => item.id !== "hot").map((item) => {
+    const period = latestListPeriod(snapshot, item.id);
+    const row = period
+      ? snapshot.ranks.find((rank) => rank.playletId === playletId && rank.board === item.id && rank.period === period)
+      : undefined;
+    return {
+      label: item.label,
+      period,
+      rank: row?.rank ?? null,
+      heatText: row?.heatText ?? null,
+      href: lppBoardHref(item.id),
+    };
+  });
+  return [...hot, ...others];
 }
 
 export function lppDramaPayload(snapshot: LppSnapshot, playletId: string) {
@@ -458,8 +504,8 @@ export function lppAboutPlatform(result: LppLoad) {
     id: "lppdj",
     name: "绿泡泡",
     source: "读取 lidod.com 公开的 board_daily.json 与 catalog.json。打开页面时拉取，不写入已有榜单快照，也不改定时任务。",
-    coverage: `剧库 ${result.data.dramas.length} 部。热榜为日榜、周榜、月榜，各分全部、真人、AI，取文件中已采集的最新一期第 1–30 名。`,
-    metrics: "当期热度优先用热度原文。剧库最高热度单独展示，不和榜期热度混用。空值不写成 0。没有 https 海报就不放海报。资料里没有可核对的观看链接，页面不提供观看按钮。",
+    coverage: `剧库 ${result.data.dramas.length} 部。分榜有热榜、口碑榜、漫剧榜、总榜、新剧榜、热搜榜。热榜再分日榜、周榜、月榜和全部、真人、AI。每种取已采集的最新一期第 1–30 名。`,
+    metrics: "热榜当期热度优先用热度原文。口碑榜、漫剧榜、总榜、新剧榜、热搜榜这份文件没有热度，页面写未提供，不用剧库最高热度填。空值不写成 0。没有 https 海报就不放海报。剧情简介用 catalog 的原文，空的就写暂无简介。",
     latestDate: day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : null,
     fetchedAt: result.fetchedAt,
     tracked: null,

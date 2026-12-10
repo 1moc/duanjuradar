@@ -342,6 +342,7 @@ export default function DramaDetailPage() {
           {lpp ? <LppTrend data={data} /> : partner ? <PartnerTrend data={data} /> : <TrendChart points={data.points} rankLabels={douyin ? { hot: "热剧榜", newest: "新剧榜" } : undefined} />}
         </section>
         <div className="dc-detail-side">
+        {lpp ? <SynopsisPanel text={data.meta.synopsis} empty="暂无简介" /> : null}
         <section className="dj-panel">
           <div className="dj-brandline"><h2>榜单记录</h2><span className="small-en">RECORD</span></div>
           <table className="dj-rank-record">
@@ -353,7 +354,7 @@ export default function DramaDetailPage() {
                     <td><IntentLink to={row.href}>{row.label}</IntentLink></td>
                     <td><b>{row.rank != null ? `#${row.rank}` : "—"}</b></td>
                     <td>{row.period || "—"}</td>
-                    <td>{row.heatText || "—"}</td>
+                    <td>{row.rank == null ? "—" : (row.heatText || "未提供")}</td>
                   </tr>
                 ))
               ) : partner ? (
@@ -392,10 +393,7 @@ export default function DramaDetailPage() {
             </tbody>
           </table>
         </section>
-        <section className="dj-panel">
-          <div className="dj-brandline"><h2>剧情简介</h2><span className="small-en">STORY</span></div>
-          <p>{data.meta.synopsis || "本剧暂无公开简介。"}</p>
-        </section>
+        {lpp ? null : <SynopsisPanel text={data.meta.synopsis} empty="本剧暂无公开简介。" />}
         </div>
       </div>
       <div className="dj-dossier">
@@ -465,6 +463,15 @@ export default function DramaDetailPage() {
       ) : null}
       <DataNote date={snapshotDate} douyin={douyin} partner={lpp ? "lppdj" : partner} />
     </div>
+  );
+}
+
+function SynopsisPanel({ text, empty }: { text?: string | null; empty: string }) {
+  return (
+    <section id="story" className="dj-panel">
+      <div className="dj-brandline"><h2>剧情简介</h2><span className="small-en">STORY</span></div>
+      <p data-synopsis="">{text || empty}</p>
+    </section>
   );
 }
 

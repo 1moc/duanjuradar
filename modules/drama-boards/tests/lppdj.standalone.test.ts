@@ -77,7 +77,18 @@ function sample() {
       日期: "2026-12-10",
       筛选条件: JSON.stringify({ popularType: "3" }),
       playletId: "9001",
-      剧名: "不是热榜",
+      剧名: "总榜剧",
+      热度原文: "",
+      热度: "",
+    }),
+    boardRow({
+      日期: "2026-12-10",
+      筛选条件: JSON.stringify({ popularType: "6" }),
+      playletId: "1001",
+      剧名: "日榜剧",
+      排名: "4",
+      热度原文: "",
+      热度: "",
     }),
   ];
   const catalog = [
@@ -95,7 +106,8 @@ function sample() {
       题材: "逆袭",
       标签: "",
     }),
-    catalogRow({ playletId: "4001", 剧名: "只在剧库", 题材: "家庭", 标签: "亲情", 绿泡泡最高热度: "333439067" }),
+    catalogRow({ playletId: "4001", 剧名: "只在剧库", 题材: "家庭", 标签: "亲情", 绿泡泡最高热度: "333439067", 简介: "" }),
+    catalogRow({ playletId: "9001", 剧名: "总榜剧", 题材: "奇幻", 标签: "", 绿泡泡最高热度: "8.8亿", 简介: "" }),
   ];
   const snapshot = buildLppSnapshot(dataset("board_daily", board), dataset("catalog", catalog), "2026-12-10T03:00:00.000Z");
   assert.ok(snapshot);
@@ -107,7 +119,7 @@ test("hot boards keep the latest collected issue and ranks 1 through 30", () => 
   assert.equal(latestPeriod(snapshot, "day", "0"), "2026-12-09");
   assert.equal(latestPeriod(snapshot, "week", "1"), "2026-11-30 ~ 2026-12-06");
   assert.equal(latestPeriod(snapshot, "month", "2"), "2026-11");
-  const day = lppListPayload(snapshot, "day", "0");
+  const day = lppListPayload(snapshot, "hot", "day", "0");
   assert.equal(day.board.label, "绿泡泡短剧榜");
   assert.equal(day.board.rows.length, 1);
   assert.equal(day.board.rows[0]?.rank, 1);
@@ -115,23 +127,33 @@ test("hot boards keep the latest collected issue and ranks 1 through 30", () => 
   assert.equal(day.board.rows[0]?.heatText, "2.9亿");
   assert.equal(day.board.rows[0]?.cover, "https://www.lidod.com/lppdj/img/1001.jpg");
   assert.equal(day.board.rows[0]?.episodes, 42);
-  assert.equal(day.board.rows.some((row) => row.title === "旧日榜" || row.title === "超出前三十" || row.title === "不是热榜"), false);
-  const week = lppListPayload(snapshot, "week", "1");
+  assert.equal(day.board.rows.some((row) => row.title === "旧日榜" || row.title === "超出前三十" || row.title === "总榜剧"), false);
+  const week = lppListPayload(snapshot, "hot", "week", "1");
   assert.equal(week.board.rows.length, 1);
   assert.equal(week.board.rows[0]?.title, "周榜真人");
   assert.equal(week.board.rows[0]?.heatText, null);
   assert.equal(week.board.rows[0]?.cover, null);
   assert.equal(JSON.stringify(week).includes("\"heat\":0"), false);
-  assert.equal(lppListPayload(snapshot, "month", "0").empty, true);
-  assert.equal(lppBoardHref("day", "0"), "/boards/lists/lppdj");
-  assert.equal(lppBoardHref("week", "1"), "/boards/lists/lppdj?cycle=week&cat=1");
+  assert.equal(lppListPayload(snapshot, "hot", "month", "0").empty, true);
+  assert.equal(lppBoardHref("hot", "day", "0"), "/boards/lists/lppdj");
+  assert.equal(lppBoardHref("hot", "week", "1"), "/boards/lists/lppdj?cycle=week&cat=1");
+  const overall = lppListPayload(snapshot, "overall");
+  assert.equal(overall.board.listLabel, "总榜");
+  assert.equal(overall.board.rows.length, 1);
+  assert.equal(overall.board.rows[0]?.title, "总榜剧");
+  assert.equal(overall.board.rows[0]?.heatText, null);
+  assert.equal(overall.board.cycle, null);
+  const reputation = lppListPayload(snapshot, "reputation");
+  assert.equal(reputation.board.rows[0]?.heatText, null);
+  assert.notEqual(reputation.board.rows[0]?.heatText, "3.3亿");
+  assert.equal(lppBoardHref("reputation"), "/boards/lists/lppdj?list=reputation");
 });
 
 test("the library keeps every catalog drama and the detail page only shows real fields", () => {
   const snapshot = sample();
   const library = lppLibraryPayload(snapshot, "", "", 1);
-  assert.equal(library.total, 3);
-  assert.deepEqual(library.items.map((item) => item.title), ["日榜剧", "周榜真人", "只在剧库"]);
+  assert.equal(library.total, 4);
+  assert.deepEqual(library.items.map((item) => item.title), ["日榜剧", "周榜真人", "只在剧库", "总榜剧"]);
   assert.equal(library.items[0]?.heatText, "3.3亿");
   assert.equal(library.items[2]?.heatText, "3.33亿");
   assert.equal(library.items[1]?.heatText, null);
@@ -145,13 +167,21 @@ test("the library keeps every catalog drama and the detail page only shows real 
   assert.ok(detail);
   assert.equal(detail.watch_url, null);
   assert.equal(detail.url, null);
-  assert.equal(detail.chart.length, 9);
+  assert.equal(detail.chart.length, 14);
   assert.equal(detail.chart[0]?.rank, 1);
   assert.equal(detail.chart[0]?.heatText, "2.9亿");
+  assert.equal(detail.meta.synopsis, "一部有简介的剧。");
+  assert.doesNotMatch(detail.profileText, /一部有简介的剧/);
+  const reputationRank = detail.chart.find((row) => row.label === "口碑榜");
+  assert.equal(reputationRank?.rank, 4);
+  assert.equal(reputationRank?.heatText, null);
+  const overallRank = detail.chart.find((row) => row.label === "总榜");
+  assert.equal(overallRank?.rank, null);
   assert.equal(detail.fields.some((field) => field.value === "0"), false);
   assert.match(detail.profileText, /42 集/);
   assert.match(detail.profileText, /绿泡泡/);
   assert.doesNotMatch(detail.profileText, /微信短剧/);
+  assert.equal(lppDramaPayload(snapshot, "4001")?.meta.synopsis, null);
   assert.equal(lppDramaPayload(snapshot, "9999"), null);
   assert.equal(parseLppId("lp.1001"), "1001");
   assert.equal(parseLppId("1001"), null);

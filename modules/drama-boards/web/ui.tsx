@@ -84,7 +84,7 @@ export function DataNote({ date, stale, douyin = false, partner }: { date?: stri
   if (partner === "lppdj") {
     return (
       <p className="mt-1.5 text-ui-caption leading-relaxed text-ink-4">
-        绿泡泡热榜读取公开 JSON：日榜、周榜、月榜，再分全部、真人、AI，每种取已采集的最新一期第 1–30 名。当期热度优先用热度原文。剧库最高热度是另一项指标。空值不写成 0，没有海报就不放。不是实时榜。
+        绿泡泡分榜有热榜、口碑榜、漫剧榜、总榜、新剧榜、热搜榜，每种取已采集的最新一期第 1–30 名。只有热榜再分日榜、周榜、月榜和全部、真人、AI，当期热度优先用热度原文。另外五个榜这份文件没有热度，写未提供，不用剧库最高热度填。空值不写成 0。不是实时榜。
         {link}
       </p>
     );

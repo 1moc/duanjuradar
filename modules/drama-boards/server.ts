@@ -14,7 +14,7 @@ import {
   hemaDramaPayload, hemaLibraryPayload, hemaListPayload, loadHemaCatalog, loadXifanCatalog, parsePartnerId,
   xifanDramaPayload, xifanLibraryPayload, xifanListPayload,
 } from "./backend/partners.ts";
-import { lppAboutPlatform, lppDramaPayload, lppLibraryPayload, lppListPayload, loadLppdj, parseLppCategory, parseLppCycle, parseLppId } from "./backend/lppdj.ts";
+import { lppAboutPlatform, lppDramaPayload, lppLibraryPayload, lppListPayload, loadLppdj, parseLppCategory, parseLppCycle, parseLppId, parseLppList } from "./backend/lppdj.ts";
 import { beijingDate } from "@aihot/contracts/time";
 import { siteUrl } from "@aihot/backend/publication/links";
 import { boardsAbility, registerBoardsFeed } from "./backend/agent-boards.ts";
@@ -86,7 +86,7 @@ export default defineServerModule({
       const board = String((req.query as { board?: string }).board || "hot");
       if (board === "douyin") return replyDouyinList(req, reply);
       if (board === "hema" || board === "xifan") return replyPartnerList(reply, board, req.query as { col?: string; genre?: string; i?: string });
-      if (board === "lppdj") return replyLppList(reply, req.query as { cycle?: string; cat?: string });
+      if (board === "lppdj") return replyLppList(reply, req.query as { list?: string; cycle?: string; cat?: string });
       if (!isBoardId(board)) return reply.code(400).send({ ok: false, reason: "not_found", message: "未知的榜单" });
       const result = await loadBoards();
       if (!result.ok) {
@@ -571,19 +571,20 @@ function replyPartnerDrama(reply: { header: (k: string, v: string) => { code: (n
   });
 }
 
-async function replyLppList(reply: { header: (k: string, v: string) => { send: (b: unknown) => unknown } }, query: { cycle?: string; cat?: string }) {
+async function replyLppList(reply: { header: (k: string, v: string) => { send: (b: unknown) => unknown } }, query: { list?: string; cycle?: string; cat?: string }) {
+  const list = parseLppList(String(query.list || "hot"));
   const cycle = parseLppCycle(String(query.cycle || "day"));
   const category = parseLppCategory(String(query.cat || "0"));
   const snap = await loadLppdj();
   if (!snap.ok) return reply.header("cache-control", "public, max-age=30").send({ ...snap, attribution: ATTRIBUTION, source: DEFAULT_SOURCE });
-  if (!cycle || !category) {
+  if (!list || (list === "hot" && (!cycle || !category))) {
     return reply.header("cache-control", "public, max-age=30").send({
       ok: false, reason: "not_found", message: "没有这个绿泡泡榜单组合", fetchedAt: snap.fetchedAt, sourceUrl: snap.sourceUrl,
       attribution: ATTRIBUTION, source: DEFAULT_SOURCE,
     });
   }
   return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({
-    ...lppListPayload(snap.data, cycle, category), attribution: ATTRIBUTION, source: DEFAULT_SOURCE,
+    ...lppListPayload(snap.data, list, cycle ?? "day", category ?? "0"), attribution: ATTRIBUTION, source: DEFAULT_SOURCE,
   });
 }
 

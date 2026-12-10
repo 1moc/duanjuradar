@@ -30,7 +30,7 @@ type Board = {
     follow?: string | null; heatText?: string | null; binge?: number | null;
     provider?: string | null; externalId?: string | null;
   }>;
-  list?: "hot" | "new" | "suggest" | "topic";
+  list?: "hot" | "new" | "suggest" | "topic" | "reputation" | "comic" | "overall" | "newest" | "search";
   ranked?: boolean;
   topic?: string | null;
   topicIndex?: number | null;
@@ -40,8 +40,9 @@ type Board = {
   genre?: string | null;
   genreIndex?: number | null;
   genres?: Array<{ name: string; count: number; index: number }>;
-  cycle?: "day" | "week" | "month";
-  category?: "0" | "1" | "2";
+  cycle?: "day" | "week" | "month" | null;
+  category?: "0" | "1" | "2" | null;
+  listLabel?: string;
   period?: string | null;
   dropped: Array<{ id?: string; last_rank?: number; title: string }>;
   summary: { count: number; new_entries?: number; dropped?: number };
@@ -170,7 +171,7 @@ export default function BoardsListsPage() {
       ) : xifan && data.ok ? (
         <PartnerTabs label="西饭题材" tabs={(data.board.genres ?? []).map((genre) => ({ id: String(genre.index), label: genre.name, to: genre.index === 0 ? "/boards/lists/xifan" : `/boards/lists/xifan?i=${genre.index}` }))} current={data.board.genreIndex == null ? "" : String(data.board.genreIndex)} />
       ) : lpp && data.ok ? (
-        <LppTabs cycle={data.board.cycle ?? "day"} category={data.board.category ?? "0"} />
+        <LppTabs list={data.board.list === "reputation" || data.board.list === "comic" || data.board.list === "overall" || data.board.list === "newest" || data.board.list === "search" ? data.board.list : "hot"} cycle={data.board.cycle === "week" || data.board.cycle === "month" ? data.board.cycle : "day"} category={data.board.category === "1" || data.board.category === "2" ? data.board.category : "0"} />
       ) : data.ok ? (
         <Switcher
           items={data.boardIds}
@@ -348,15 +349,26 @@ function DouyinListTabs({ board }: { board: Board }) {
   );
 }
 
-function lppHref(cycle: "day" | "week" | "month", category: "0" | "1" | "2") {
+type LppListId = "hot" | "reputation" | "comic" | "overall" | "newest" | "search";
+
+function lppHref(list: LppListId, cycle: "day" | "week" | "month" = "day", category: "0" | "1" | "2" = "0") {
   const query = new URLSearchParams();
-  if (cycle !== "day") query.set("cycle", cycle);
-  if (category !== "0") query.set("cat", category);
+  if (list !== "hot") query.set("list", list);
+  if (list === "hot" && cycle !== "day") query.set("cycle", cycle);
+  if (list === "hot" && category !== "0") query.set("cat", category);
   const text = query.toString();
   return text ? `/boards/lists/lppdj?${text}` : "/boards/lists/lppdj";
 }
 
-function LppTabs({ cycle, category }: { cycle: "day" | "week" | "month"; category: "0" | "1" | "2" }) {
+function LppTabs({ list, cycle, category }: { list: LppListId; cycle: "day" | "week" | "month"; category: "0" | "1" | "2" }) {
+  const boards = [
+    { id: "hot" as const, label: "热榜" },
+    { id: "reputation" as const, label: "口碑榜" },
+    { id: "comic" as const, label: "漫剧榜" },
+    { id: "overall" as const, label: "总榜" },
+    { id: "newest" as const, label: "新剧榜" },
+    { id: "search" as const, label: "热搜榜" },
+  ];
   const cycles = [
     { id: "day" as const, label: "日榜" },
     { id: "week" as const, label: "周榜" },
@@ -369,18 +381,28 @@ function LppTabs({ cycle, category }: { cycle: "day" | "week" | "month"; categor
   ];
   return (
     <>
-      <nav aria-label="绿泡泡榜期" className="mt-3 flex gap-1 overflow-x-auto text-ui-caption-lg font-semibold">
-        {cycles.map((tab) => {
-          const active = cycle === tab.id;
-          return <IntentLink key={tab.id} to={lppHref(tab.id, category)} aria-current={active ? "page" : undefined} className={douyinTabClass(active)}>{tab.label}</IntentLink>;
+      <nav aria-label="绿泡泡分榜" className="mt-3 flex flex-wrap gap-1 text-ui-caption-lg font-semibold">
+        {boards.map((tab) => {
+          const active = list === tab.id;
+          return <IntentLink key={tab.id} to={lppHref(tab.id)} aria-current={active ? "page" : undefined} className={douyinTabClass(active)}>{tab.label}</IntentLink>;
         })}
       </nav>
-      <nav aria-label="绿泡泡筛选" className="mt-2 flex gap-1 overflow-x-auto text-ui-caption-lg font-semibold">
-        {categories.map((tab) => {
-          const active = category === tab.id;
-          return <IntentLink key={tab.id} to={lppHref(cycle, tab.id)} aria-current={active ? "page" : undefined} className={douyinTabClass(active)}>{tab.label}</IntentLink>;
-        })}
-      </nav>
+      {list === "hot" ? (
+        <>
+          <nav aria-label="绿泡泡榜期" className="mt-2 flex gap-1 overflow-x-auto text-ui-caption-lg font-semibold">
+            {cycles.map((tab) => {
+              const active = cycle === tab.id;
+              return <IntentLink key={tab.id} to={lppHref("hot", tab.id, category)} aria-current={active ? "page" : undefined} className={douyinTabClass(active)}>{tab.label}</IntentLink>;
+            })}
+          </nav>
+          <nav aria-label="绿泡泡筛选" className="mt-2 flex gap-1 overflow-x-auto text-ui-caption-lg font-semibold">
+            {categories.map((tab) => {
+              const active = category === tab.id;
+              return <IntentLink key={tab.id} to={lppHref("hot", cycle, tab.id)} aria-current={active ? "page" : undefined} className={douyinTabClass(active)}>{tab.label}</IntentLink>;
+            })}
+          </nav>
+        </>
+      ) : null}
     </>
   );
 }
@@ -389,12 +411,13 @@ function LppListsBody({ data }: { data: ListsOk }) {
   const rows = data.board.rows;
   const [q, setQ] = useState("");
   const filtered = rows.filter((row) => `${row.title} ${(row.tags ?? []).join(" ")}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const hot = (data.board.list ?? "hot") === "hot";
   const cycleName = data.board.cycle === "week" ? "周榜" : data.board.cycle === "month" ? "月榜" : "日榜";
   const categoryName = data.board.category === "1" ? "真人" : data.board.category === "2" ? "AI" : "全部";
   return (
     <section className="pt-2" aria-label={data.board.label}>
       <div className="dj-stats">
-        <span>{cycleName} · {categoryName}</span>
+        <span>{hot ? `${cycleName} · ${categoryName}` : (data.board.listLabel || "分榜")}</span>
         <span>本榜 {rows.length} 部</span>
         {data.board.period ? <span>榜期 {data.board.period}</span> : null}
         <span>第 1–30 名</span>

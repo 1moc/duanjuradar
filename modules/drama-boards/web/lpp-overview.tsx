@@ -19,6 +19,9 @@ type Lead = {
   tags: string[];
   heatText: string | null;
   heatKind: "period" | "peak" | null;
+  move?: "up" | "down" | "flat" | "first" | "returning" | "new" | null;
+  delta?: number | null;
+  moveText?: string | null;
 };
 
 type Board = {
@@ -26,6 +29,8 @@ type Board = {
   label: string;
   shortLabel: string;
   date: string | null;
+  previousPeriod?: string | null;
+  compareText?: string | null;
   href: string;
   count: number;
   lead: Lead[];
@@ -49,7 +54,7 @@ export async function loader({ request }: { request: Request }) {
 }
 
 export function meta() {
-  const description = "绿泡泡短剧榜总览：热榜、口碑榜、漫剧榜、总榜、新剧榜、热搜榜各自的榜首、较多题材和前几名。各榜日期分开写，不和上一期比较。";
+  const description = "绿泡泡短剧榜总览：热榜、口碑榜、漫剧榜、总榜、新剧榜、热搜榜各自的榜首、较多题材和前几名。有上一期的分榜写出上升、下降、首次上榜、回榜和落榜，并写明比较的两个榜期。";
   return pageMeta({
     title: "榜单总览 · 绿泡泡短剧榜",
     description,
@@ -66,12 +71,20 @@ function dateLine(boards: Board[]): string {
   const groups = new Map<string, string[]>();
   for (const board of boards) {
     const date = board.date ?? "日期未提供";
-    const names = groups.get(date) ?? [];
+    const key = board.previousPeriod ? `${date}，对比 ${board.previousPeriod}` : `${date}，没有上一期`;
+    const names = groups.get(key) ?? [];
     names.push(board.label);
-    groups.set(date, names);
+    groups.set(key, names);
   }
-  const parts = [...groups.entries()].map(([date, names]) => `${names.join("、")} ${date}`);
-  return `${parts.join("。")}。各榜只用文件里已经采集到的这一期。`;
+  const parts = [...groups.entries()].map(([key, names]) => `${names.join("、")} ${key}`);
+  const rule = boards.some((board) => !board.previousPeriod) ? "没有上一期的不写升降。" : "";
+  return `${parts.join("。")}。${rule}`;
+}
+
+function moveClass(move: Lead["move"]): string {
+  if (move === "up" || move === "first" || move === "returning") return "dj-rank-change is-up";
+  if (move === "down") return "dj-rank-change is-down";
+  return "dj-rank-change";
 }
 
 function tagLine(tags: Board["tags"]): string {
@@ -120,6 +133,7 @@ export default function LppOverviewPage() {
                   <h2 id={`lpp-board-${board.id}`} className="text-ui-body font-bold text-ink">{board.label}</h2>
                   <p className="text-ui-caption text-ink-4">{board.date ?? "日期未提供"} · {board.count} 部</p>
                 </div>
+                {board.compareText ? <p className="mt-1 text-ui-caption leading-relaxed text-ink-3" data-rank-compare="">{board.compareText}</p> : null}
                 {board.lead.length === 0 ? <VacantState title={`${board.shortLabel}暂无排名`} /> : (
                   <ul className="mt-3 divide-y divide-line-soft overflow-hidden rounded-card border border-line bg-surface">
                     {board.lead.map((row) => (
@@ -133,6 +147,7 @@ export default function LppOverviewPage() {
                           {row.tags[0] ? <span className="mt-0.5 block text-ui-caption text-ink-4">{row.tags[0]}</span> : null}
                           <span className="mt-1 block text-ui-caption-lg text-ink-4">
                             {row.heatKind === "peak" ? "历史最高热度" : row.heatKind === "period" ? "本期热度" : "热度"} {row.heatText || "未提供"}
+                            {row.moveText ? <span className={`ml-2 ${moveClass(row.move)}`}>{row.moveText}</span> : null}
                           </span>
                         </span>
                       </li>

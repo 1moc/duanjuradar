@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  buildLppSnapshot, latestPeriod, lppBoardHref, lppDramaPayload, lppLibraryPayload, lppListPayload, lppOverviewPayload, parseLppId,
+  buildLppSnapshot, clearLppdjCache, latestPeriod, lppAboutPlatform, lppBoardHref, lppDownloadBody, lppDownloadFiles, lppDramaPayload, lppLibraryPayload, lppListPayload, lppOverviewPayload, loadLppdj, parseLppId, setLppdjGetter,
 } from "../backend/lppdj.ts";
 
 function boardRow(partial: Record<string, string>) {
@@ -230,4 +230,150 @@ test("the overview keeps each board's own date, leader and genre counts", () => 
 test("a mismatched dataset is rejected instead of being shown as a board", () => {
   assert.equal(buildLppSnapshot({ dataset: "board_daily", total: 0, data: [] }, { dataset: "other", total: 0, data: [] }, "2026-12-10T00:00:00.000Z"), null);
   assert.equal(buildLppSnapshot({ dataset: "board_daily", total: 1, data: [] }, { dataset: "catalog", total: 0, data: [] }, "2026-12-10T00:00:00.000Z"), null);
+});
+
+test("comparable boards use source changes, and an empty previous period is not a debut", () => {
+  const board = [
+    boardRow({ 日期: "2026-12-10", 筛选条件: JSON.stringify({ popularType: "6" }), playletId: "1001", 剧名: "日榜剧", 排名: "3" }),
+    boardRow({ 日期: "2026-12-11", 筛选条件: JSON.stringify({ popularType: "6" }), playletId: "1001", 剧名: "日榜剧", 排名: "1" }),
+    boardRow({ 日期: "2026-12-10", 筛选条件: JSON.stringify({ popularType: "6" }), playletId: "2001", 剧名: "周榜真人", 排名: "11" }),
+    boardRow({ 日期: "2026-12-11", 筛选条件: JSON.stringify({ popularType: "6" }), playletId: "4001", 剧名: "只在剧库", 排名: "2" }),
+    boardRow({ 日期: "2026-12-10", 筛选条件: JSON.stringify({ popularType: "3" }), playletId: "1001", 剧名: "日榜剧", 排名: "1" }),
+    boardRow({ 日期: "2026-12-11", 筛选条件: JSON.stringify({ popularType: "3" }), playletId: "9001", 剧名: "总榜剧", 排名: "1" }),
+    boardRow({ 日期: "2026-11", 筛选条件: JSON.stringify({ filterType: "0", popularType: "9", rankType: "month" }), playletId: "1001", 剧名: "日榜剧", 排名: "25" }),
+  ];
+  const overview = {
+    dataset: "overview",
+    version: 1,
+    total: 3,
+    summary: { boardCount: 3, comparableBoardCount: 2, dramaCount: 4 },
+    data: [
+      {
+        board: "口碑榜",
+        filters: { popularType: "6" },
+        period: "2026-12-11",
+        previousPeriod: "2026-12-10",
+        changes: { first: 1, returning: 0, dropped: 1, up: 1, down: 0 },
+        firstTop3: [{ playletId: "4001" }],
+        count: 2,
+      },
+      {
+        board: "总榜",
+        filters: { popularType: "3" },
+        period: "2026-12-11",
+        previousPeriod: "2026-12-10",
+        changes: { first: 0, returning: 1, dropped: 1, up: 0, down: 0 },
+        firstTop3: [],
+        count: 1,
+      },
+      {
+        board: "热榜 · 月榜 · 全部",
+        filters: { filterType: "0", popularType: "9", rankType: "month" },
+        period: "2026-11",
+        previousPeriod: null,
+        changes: { first: 30, returning: 0, dropped: 0, up: 0, down: 0 },
+        firstTop3: [{ playletId: "1001" }],
+        count: 1,
+      },
+    ],
+  };
+  const snapshot = buildLppSnapshot(
+    dataset("board_daily", board),
+    dataset("catalog", [catalogRow({}), catalogRow({ playletId: "2001", 剧名: "周榜真人" }), catalogRow({ playletId: "4001", 剧名: "只在剧库" }), catalogRow({ playletId: "9001", 剧名: "总榜剧" })]),
+    "2026-12-11T00:00:00.000Z",
+    null,
+    overview,
+  );
+  assert.ok(snapshot);
+  const reputation = lppOverviewPayload(snapshot).boards.find((item) => item.id === "reputation");
+  assert.ok(reputation);
+  assert.equal(reputation.previousPeriod, "2026-12-10");
+  assert.match(reputation.compareText ?? "", /对比 2026-12-10：上升 1、下降 0、首次上榜 1、回榜 0、落榜 1（《周榜真人》）。/);
+  assert.equal(reputation.lead.find((row) => row.title === "日榜剧")?.moveText, "较 2026-12-10 上升 2 位");
+  assert.equal(reputation.lead.find((row) => row.title === "只在剧库")?.moveText, "对比 2026-12-10 首次上榜");
+  const detail = lppDramaPayload(snapshot, "1001");
+  assert.ok(detail);
+  assert.match(detail.movementText, /口碑榜 2026-12-11 第 1 名，上一期第 3 名，较 2026-12-10 上升 2 位。/);
+  assert.match(detail.movementText, /热榜 · 月榜 · 全部，没有上一期，不写升降，也不推算。/);
+  assert.doesNotMatch(detail.movementText, /热榜 · 月榜 · 全部.*首次上榜/);
+  assert.equal(detail.chart.find((row) => row.label === "热榜 · 月榜 · 全部")?.moveText ?? null, null);
+  assert.match(detail.trendNote ?? "", /没有上一期的组合不补过去的点/);
+  assert.doesNotMatch(detail.movementText, /每种组合只采用文件里已采集的最新一期/);
+  const debut = lppDramaPayload(snapshot, "4001");
+  assert.match(debut?.movementText ?? "", /口碑榜 2026-12-11 第 2 名，对比 2026-12-10 首次上榜。/);
+  const returned = lppDramaPayload(snapshot, "9001");
+  assert.match(returned?.movementText ?? "", /总榜 2026-12-11 第 1 名，2026-12-10 没有这部剧。/);
+  assert.doesNotMatch(returned?.movementText ?? "", /总榜 2026-12-11 第 1 名，对比 2026-12-10 首次上榜/);
+  const dropped = lppDramaPayload(snapshot, "2001");
+  assert.match(dropped?.movementText ?? "", /口碑榜较 2026-12-10 落榜，上期第 11 名。/);
+});
+
+test("the about note keeps each hot cycle and does not treat an empty previous period as a debut", () => {
+  const board = [];
+  const data = [];
+  for (const [cycle, period, previous] of [
+    ["day", "2026-12-10", "2026-12-09"],
+    ["week", "2026-11-30 ~ 2026-12-06", null],
+    ["month", "2026-11", null],
+  ] as const) {
+    for (const cat of ["0", "1", "2"]) {
+      board.push(boardRow({ 日期: period, 筛选条件: JSON.stringify({ filterType: cat, popularType: "9", rankType: cycle }), playletId: "1001", 剧名: "日榜剧", 排名: "1" }));
+      data.push({
+        board: `热榜 · ${cycle}`,
+        filters: { filterType: cat, popularType: "9", rankType: cycle },
+        period,
+        previousPeriod: previous,
+        changes: { first: previous ? 0 : 30, returning: 0, dropped: 0, up: 0, down: 0 },
+        count: 1,
+      });
+    }
+  }
+  const snapshot = buildLppSnapshot(dataset("board_daily", board), dataset("catalog", [catalogRow({})]), "2026-12-11T00:00:00.000Z", null, { dataset: "overview", version: 1, total: data.length, data });
+  assert.ok(snapshot);
+  const about = lppAboutPlatform({ ok: true, fetchedAt: snapshot.fetchedAt, sourceUrl: snapshot.sourceUrl, data: snapshot });
+  assert.match(about.snapshot ?? "", /热榜日榜（全部、真人、AI）最新 2026-12-10，上一期 2026-12-09/);
+  assert.match(about.snapshot ?? "", /热榜周榜（全部、真人、AI）只有 2026-11-30 ~ 2026-12-06，没有上一期，不写升降/);
+  assert.match(about.snapshot ?? "", /热榜月榜（全部、真人、AI）只有 2026-11，没有上一期，不写升降/);
+  assert.doesNotMatch(about.snapshot ?? "", /首次上榜 30/);
+  assert.equal(about.latestDate, null);
+});
+
+test("green bubble downloads keep the public json bytes", async () => {
+  const board = dataset("board_daily", [boardRow({})]);
+  const catalog = dataset("catalog", [catalogRow({})]);
+  const tags = dataset("tag_daily", []);
+  const dramas = dataset("drama_daily", [{ 日期: "2026-12-11", playletId: "1001", 剧名: "日榜剧" }]);
+  const overview = { dataset: "overview", version: 1, total: 0, summary: { boardCount: 0, comparableBoardCount: 0, dramaCount: 1 }, data: [] };
+  const files: Record<string, string> = {
+    "board_daily.json": JSON.stringify(board),
+    "catalog.json": JSON.stringify(catalog),
+    "tag_daily.json": JSON.stringify(tags),
+    "drama_daily.json": JSON.stringify(dramas),
+    "overview.json": JSON.stringify(overview),
+  };
+  setLppdjGetter(async (url) => {
+    const name = url.split("/").pop() ?? "";
+    const body = files[name];
+    return body ? { status: 200, body } : { status: 404, body: "" };
+  });
+  try {
+    const loaded = await loadLppdj();
+    assert.equal(loaded.ok, true);
+    const listing = lppDownloadFiles();
+    assert.deepEqual(listing.map((file) => file.href), [
+      "/api/drama-boards/lppdj/files/board_daily.json",
+      "/api/drama-boards/lppdj/files/catalog.json",
+      "/api/drama-boards/lppdj/files/drama_daily.json",
+      "/api/drama-boards/lppdj/files/tag_daily.json",
+      "/api/drama-boards/lppdj/files/overview.json",
+    ]);
+    assert.equal(listing[0]?.rows, 1);
+    assert.match(listing[2]?.desc ?? "", /2026-12-11/);
+    assert.equal(lppDownloadBody("catalog.json")?.body, files["catalog.json"]);
+    assert.equal(lppDownloadBody("../catalog.json"), null);
+    assert.equal(lppDownloadBody("hongguo.csv"), null);
+  } finally {
+    clearLppdjCache();
+    setLppdjGetter(null);
+  }
 });

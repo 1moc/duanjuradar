@@ -51,9 +51,10 @@ type Drama = {
   fetchedAt?: string;
   date?: string | null;
   platform?: "hongguo" | "douyin" | "hema" | "xifan" | "lppdj";
-  chart?: Array<{ label: string; period: string | null; rank: number | null; heatText: string | null; heatKind?: "period" | "peak" | null; href: string }>;
+  chart?: Array<{ label: string; period: string | null; previousPeriod?: string | null; rank: number | null; previousRank?: number | null; move?: string | null; delta?: number | null; moveText?: string | null; heatText: string | null; heatKind?: "period" | "peak" | null; href: string }>;
   profileText?: string | null;
   movementText?: string | null;
+  trendNote?: string | null;
   theater?: string | null;
   sourceName?: string | null;
   fields?: Field[];
@@ -312,7 +313,7 @@ export default function DramaDetailPage() {
           </div>
           <div className="dc-detail-actions">
             {lpp ? (
-              <p>这份资料没有可核对的观看链接。</p>
+              <LppFindGuide title={data.title} />
             ) : watch ? (
               <a className="dc-watch" href={watch} target="_blank" rel="noopener noreferrer" data-watch-cta="">
                 {partner ? null : <img src={douyin ? "/douyin-logo.svg" : "/boards-app/assets/hongguo-app-logo.png"} width={20} height={20} alt={douyin ? "抖音" : "红果短剧"} />}
@@ -352,7 +353,10 @@ export default function DramaDetailPage() {
                 (data.chart ?? []).map((row) => (
                   <tr key={row.label}>
                     <td><IntentLink to={row.href}>{row.label}</IntentLink></td>
-                    <td><b>{row.rank != null ? `#${row.rank}` : "—"}</b></td>
+                    <td>
+                      <b>{row.rank != null ? `#${row.rank}` : "—"}</b>
+                      {row.moveText ? <span className="mt-0.5 block text-ui-caption leading-snug text-ink-3">{row.moveText}</span> : null}
+                    </td>
                     <td>{row.period || "—"}</td>
                     <td>{row.rank == null ? "—" : row.heatKind === "peak" ? `历史最高 ${row.heatText}` : (row.heatText || "未提供")}</td>
                   </tr>
@@ -475,6 +479,84 @@ function SynopsisPanel({ text, empty }: { text?: string | null; empty: string })
   );
 }
 
+function LppFindGuide({ title }: { title: string }) {
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const returnRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
+    document.addEventListener("keydown", onKey);
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    closeRef.current?.focus();
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previous;
+    };
+  }, [open]);
+  function show() {
+    returnRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setOpen(true);
+  }
+  function hide() {
+    setOpen(false);
+    returnRef.current?.focus();
+  }
+  async function copyTitle() {
+    try {
+      await copyText(title);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopied(false);
+    }
+  }
+  return (
+    <>
+      <button type="button" className="dc-watch lpp-find-trigger" aria-haspopup="dialog" aria-controls="lpp-find-dialog" onClick={show}>
+        <WechatMark />
+        <span>去微信绿泡泡观看</span>
+      </button>
+      <button type="button" className="lpp-find-hint" aria-haspopup="dialog" aria-controls="lpp-find-dialog" onClick={show}>查看找剧步骤</button>
+      {open ? (
+        <div className="lpp-find-overlay" id="lpp-find-overlay" onClick={(event) => { if (event.target === event.currentTarget) hide(); }}>
+          <div className="dj-panel lpp-find-dialog" id="lpp-find-dialog" role="dialog" aria-modal="true" aria-labelledby="lpp-find-title">
+            <div className="lpp-find-handle" aria-hidden="true" />
+            <div className="dj-brandline lpp-find-head">
+              <h2 id="lpp-find-title">在微信找这部剧</h2>
+              <button type="button" className="lpp-find-close" aria-label="关闭" ref={closeRef} onClick={hide}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+              </button>
+            </div>
+            <ol className="lpp-find-steps">
+              <li><span className="lpp-find-num" aria-hidden="true">1</span><p><strong>推荐：微信搜一搜。</strong>打开微信，搜索「绿泡泡短剧」，进入腾讯的小程序，再粘贴下方剧名搜索。</p></li>
+              <li><span className="lpp-find-num" aria-hidden="true">2</span><p><strong>备用：发现 → 看一看。</strong>如果你的微信里显示「短剧」入口，可以从那里浏览；没看到就用上面的搜索方式。</p></li>
+            </ol>
+            <div className="lpp-find-name-block">
+              <p className="lpp-find-name-label">搜索剧名</p>
+              <div className="lpp-find-name-row">
+                <span className="lpp-find-name" id="lpp-find-name" data-drama-name="">{title}</span>
+                <button type="button" className="lpp-find-copy" onClick={copyTitle}>复制剧名</button>
+              </div>
+              {copied ? <p className="lpp-find-copied" aria-live="polite">已复制剧名</p> : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+function WechatMark() {
+  return (
+    <svg width="20" height="20" aria-hidden="true" focusable="false" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+      <path fill="#07C160" d="M8.691 2.188C3.891 2.188 0 5.476 0 9.53c0 2.212 1.17 4.203 3.002 5.55a.59.59 0 0 1 .213.665l-.39 1.48c-.019.07-.048.141-.048.213 0 .163.13.295.29.295a.326.326 0 0 0 .167-.054l1.903-1.114a.864.864 0 0 1 .717-.098 10.16 10.16 0 0 0 2.837.403c.276 0 .543-.027.811-.05-.857-2.578.157-4.972 1.932-6.446 1.703-1.415 3.882-1.98 5.853-1.838-.576-3.583-4.196-6.348-8.596-6.348zM5.785 5.991c.642 0 1.162.529 1.162 1.18a1.17 1.17 0 0 1-1.162 1.178A1.17 1.17 0 0 1 4.623 7.17c0-.651.52-1.18 1.162-1.18zm5.813 0c.642 0 1.162.529 1.162 1.18a1.17 1.17 0 0 1-1.162 1.178 1.17 1.17 0 0 1-1.162-1.178c0-.651.52-1.18 1.162-1.18zm5.34 2.867c-1.797-.052-3.746.512-5.28 1.786-1.72 1.428-2.687 3.72-1.78 6.22.942 2.453 3.666 4.229 6.884 4.229.826 0 1.622-.12 2.361-.336a.722.722 0 0 1 .598.082l1.584.926a.272.272 0 0 0 .14.047c.134 0 .24-.111.24-.247 0-.06-.023-.12-.038-.177l-.327-1.233a.582.582 0 0 1-.023-.156.49.49 0 0 1 .201-.398C23.024 18.48 24 16.82 24 14.98c0-3.21-2.931-5.837-6.656-6.088V8.89c-.135-.01-.27-.027-.407-.03zm-2.53 3.274c.535 0 .969.44.969.982a.976.976 0 0 1-.969.983.976.976 0 0 1-.969-.983c0-.542.434-.982.97-.982zm4.844 0c.535 0 .969.44.969.982a.976.976 0 0 1-.969.983.976.976 0 0 1-.969-.983c0-.542.434-.982.969-.982z" />
+    </svg>
+  );
+}
+
 function LppTrend({ data }: { data: Drama }) {
   const listed = (data.chart ?? []).find((row) => row.rank != null && row.heatText);
   const peak = data.fields?.find((field) => field.label === "历史最高热度")?.value ?? null;
@@ -482,7 +564,7 @@ function LppTrend({ data }: { data: Drama }) {
   return (
     <>
       <div className="dj-brandline dj-sect dc-trend-head"><h2>历史趋势</h2></div>
-      <p className="dc-trend-note">文件里每种组合只有已采集的最新一期，这里不补过去的点。</p>
+      <p className="dc-trend-note">{data.trendNote || "有上一期的分榜才比较名次。没有上一期的组合不补过去的点，也不推算。"}</p>
       <div className="dc-trend-single">
         <strong>{value || "—"}</strong>
         <span>{listed?.heatKind === "peak" ? "历史最高热度" : listed?.heatText ? `${listed.label}本期热度` : peak ? "历史最高热度" : "本期还没有可画成曲线的数字"}</span>

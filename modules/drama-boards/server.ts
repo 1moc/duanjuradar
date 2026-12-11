@@ -14,7 +14,7 @@ import {
   hemaDramaPayload, hemaLibraryPayload, hemaListPayload, loadHemaCatalog, loadXifanCatalog, parsePartnerId,
   xifanDramaPayload, xifanLibraryPayload, xifanListPayload,
 } from "./backend/partners.ts";
-import { lppAboutPlatform, lppDramaPayload, lppLibraryPayload, lppListPayload, lppOverviewPayload, loadLppdj, parseLppCategory, parseLppCycle, parseLppId, parseLppList } from "./backend/lppdj.ts";
+import { LPP_SOURCE_URL, lppAboutPlatform, lppDownloadBody, lppDownloadFiles, lppDramaPayload, lppLibraryPayload, lppListPayload, lppOverviewPayload, loadLppdj, parseLppCategory, parseLppCycle, parseLppId, parseLppList } from "./backend/lppdj.ts";
 import { beijingDate } from "@aihot/contracts/time";
 import { siteUrl } from "@aihot/backend/publication/links";
 import { boardsAbility, registerBoardsFeed } from "./backend/agent-boards.ts";
@@ -285,14 +285,35 @@ export default defineServerModule({
 
     app.get("/api/drama-boards/downloads", async (_req, reply) => {
       const result = loadExports();
+      await loadLppdj();
+      const lppFiles = lppDownloadFiles();
       if (!result.ok) {
-        const { cache, body } = send(result);
-        return reply.header("cache-control", cache).send(body);
+        if (lppFiles.length === 0) {
+          const { cache, body } = send(result);
+          return reply.header("cache-control", cache).send(body);
+        }
+        return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({
+          ok: true, fetchedAt: new Date().toISOString(), sourceUrl: LPP_SOURCE_URL, date: null, files: lppFiles,
+          attribution: ATTRIBUTION, source: DEFAULT_SOURCE,
+        });
       }
       return reply.header("cache-control", "public, max-age=60, s-maxage=120").send({
-        ok: true, fetchedAt: result.fetchedAt, sourceUrl: result.sourceUrl, ...result.data,
+        ok: true, fetchedAt: result.fetchedAt, sourceUrl: result.sourceUrl,
+        date: result.data.date, files: [...result.data.files, ...lppFiles],
         attribution: ATTRIBUTION, source: DEFAULT_SOURCE,
       });
+    });
+
+    app.get("/api/drama-boards/lppdj/files/:name", async (req, reply) => {
+      const name = String((req.params as { name?: string }).name || "");
+      await loadLppdj();
+      const file = lppDownloadBody(name);
+      if (!file) return reply.code(404).header("cache-control", "no-store").send({ ok: false, reason: "not_found", message: "没有这份绿泡泡文件" });
+      return reply
+        .header("cache-control", "public, max-age=60")
+        .header("content-disposition", `attachment; filename="${file.filename}"`)
+        .type("application/json; charset=utf-8")
+        .send(file.body);
     });
 
     app.get("/api/drama-boards/about", async (_req, reply) => {

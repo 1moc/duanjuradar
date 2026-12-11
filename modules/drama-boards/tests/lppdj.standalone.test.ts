@@ -377,3 +377,78 @@ test("green bubble downloads keep the public json bytes", async () => {
     setLppdjGetter(null);
   }
 });
+
+test("trend lines keep collected issues of one board and do not plot peak heat", () => {
+  const board = [
+    boardRow({ 日期: "2026-12-09", 排名: "1", playletId: "6668643", 剧名: "东北虎宝闯豪门", 热度原文: "2.9亿", 热度: "293796232" }),
+    boardRow({ 日期: "2026-12-10", 排名: "3", playletId: "6668643", 剧名: "东北虎宝闯豪门", 热度原文: "2.4亿", 热度: "249917561" }),
+    boardRow({
+      日期: "2026-12-09",
+      筛选条件: JSON.stringify({ filterType: "2", popularType: "9", rankType: "day" }),
+      排名: "1",
+      playletId: "6668643",
+      剧名: "东北虎宝闯豪门",
+      热度原文: "2.9亿",
+    }),
+    boardRow({
+      日期: "2026-12-10",
+      筛选条件: JSON.stringify({ filterType: "2", popularType: "9", rankType: "day" }),
+      排名: "3",
+      playletId: "6668643",
+      剧名: "东北虎宝闯豪门",
+      热度原文: "2.4亿",
+    }),
+    boardRow({
+      日期: "2026-11-30 ~ 2026-12-06",
+      筛选条件: JSON.stringify({ filterType: "0", popularType: "9", rankType: "week" }),
+      排名: "1",
+      playletId: "6668643",
+      剧名: "东北虎宝闯豪门",
+      热度原文: "6.3亿",
+    }),
+    boardRow({ 日期: "2026-12-09", 排名: "1", playletId: "1001", 剧名: "日榜剧", 热度原文: "1亿" }),
+    boardRow({ 日期: "2026-12-11", 排名: "4", playletId: "1001", 剧名: "日榜剧", 热度原文: "0.8亿" }),
+    boardRow({ 日期: "2026-12-10", 筛选条件: JSON.stringify({ popularType: "6" }), playletId: "2305309", 剧名: "幸存的爱人", 排名: "3", 热度原文: "", 热度: "0" }),
+    boardRow({ 日期: "2026-12-11", 筛选条件: JSON.stringify({ popularType: "6" }), playletId: "2305309", 剧名: "幸存的爱人", 排名: "1", 热度原文: "", 热度: "" }),
+    boardRow({ 日期: "2026-12-11", 筛选条件: JSON.stringify({ popularType: "4" }), playletId: "2305309", 剧名: "幸存的爱人", 排名: "26", 热度原文: "", 热度: "" }),
+  ];
+  const catalog = [
+    catalogRow({ playletId: "6668643", 剧名: "东北虎宝闯豪门", 绿泡泡最高热度: "6.3亿" }),
+    catalogRow({ playletId: "2305309", 剧名: "幸存的爱人", 绿泡泡最高热度: "2442000", 简介: "一部有简介的剧。" }),
+    catalogRow({ playletId: "1001", 剧名: "日榜剧" }),
+    catalogRow({ playletId: "4001", 剧名: "只在剧库", 绿泡泡最高热度: "3.3亿" }),
+  ];
+  const snapshot = buildLppSnapshot(dataset("board_daily", board), dataset("catalog", catalog), "2026-12-11T00:00:00.000Z");
+  assert.ok(snapshot);
+  const tiger = lppDramaPayload(snapshot, "6668643");
+  assert.ok(tiger);
+  const tigerDay = tiger.trends?.find((series) => series.id === "hot:day:0");
+  const tigerAi = tiger.trends?.find((series) => series.id === "hot:day:2");
+  const tigerWeek = tiger.trends?.find((series) => series.id === "hot:week:0");
+  assert.deepEqual(tigerDay?.points.map((point) => [point.period, point.rank, point.heatText, point.heat]), [
+    ["2026-12-09", 1, "2.9亿", 290_000_000],
+    ["2026-12-10", 3, "2.4亿", 240_000_000],
+  ]);
+  assert.equal(tigerAi?.points.length, 2);
+  assert.notEqual(tigerAi?.id, tigerDay?.id);
+  assert.deepEqual(tigerWeek?.points.map((point) => point.period), ["2026-11-30 ~ 2026-12-06"]);
+  assert.equal(tigerWeek?.points[0]?.heatText, "6.3亿");
+  assert.equal(tigerDay?.points.some((point) => point.heatText === "6.3亿"), false);
+  const lover = lppDramaPayload(snapshot, "2305309");
+  assert.ok(lover);
+  assert.equal(lover.fields.find((field) => field.label === "历史最高热度")?.value, "244.2万");
+  const reputation = lover.trends?.find((series) => series.id === "reputation");
+  const newest = lover.trends?.find((series) => series.id === "newest");
+  assert.deepEqual(reputation?.points.map((point) => [point.period, point.rank, point.heat, point.heatText]), [
+    ["2026-12-10", 3, null, null],
+    ["2026-12-11", 1, null, null],
+  ]);
+  assert.equal(newest?.points.length, 1);
+  assert.equal(JSON.stringify(lover.trends).includes("244.2万"), false);
+  assert.equal(lover.trends?.some((series) => series.points.some((point) => point.heat != null)), false);
+  const gapped = lppDramaPayload(snapshot, "1001");
+  assert.deepEqual(gapped?.trends?.find((series) => series.id === "hot:day:0")?.points.map((point) => point.period), ["2026-12-09", "2026-12-11"]);
+  assert.equal(lppDramaPayload(snapshot, "4001")?.trends?.length, 0);
+  assert.match(tiger.trendNote ?? "", /历史最高热度不画成逐日点/);
+  assert.match(tiger.trendNote ?? "", /没有上一期的组合不补过去的点/);
+});

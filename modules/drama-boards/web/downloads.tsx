@@ -41,7 +41,7 @@ export default function BoardsDownloadsPage() {
       <PhoneBar back={{ to: "/boards", label: "短剧榜单" }} title="数据下载" />
       <header className="pb-2 pt-3 lg:pt-1">
         <h1 data-page-title="" className="text-ui-heading-lg font-semibold leading-[1.3] text-ink">数据下载</h1>
-        <p className="mt-1.5 text-ui-label leading-relaxed text-ink-3">快照附带的公开数据文件，使用前请阅读数据说明中的授权限制。</p>
+        <p className="mt-1.5 text-ui-label leading-relaxed text-ink-3">红果快照附带的 CSV 仍按原文件提供。绿泡泡五份 JSON 在打开本页时读取公开文件，内容和榜期与来源一致，不写入红果快照目录。使用前请阅读数据说明中的授权限制。</p>
         <Subnav current="/boards/downloads" />
       </header>
       {isFailure(data) ? <FailureState data={data} /> : data.files.length === 0 ? <VacantState title="快照里没有可下载文件" /> : (

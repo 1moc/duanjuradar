@@ -84,7 +84,7 @@ export function DataNote({ date, stale, douyin = false, partner }: { date?: stri
   if (partner === "lppdj") {
     return (
       <p className="mt-1.5 text-ui-caption leading-relaxed text-ink-4">
-        绿泡泡分榜有热榜、口碑榜、漫剧榜、总榜、新剧榜、热搜榜，每种取已采集的最新一期第 1–30 名。只有热榜再分日榜、周榜、月榜和全部、真人、AI。有本期热度原文时标成本期热度；本期为空时改展示 catalog 的历史最高热度。0 和空值都不当成热度。不是实时榜。
+        绿泡泡分榜有热榜、口碑榜、漫剧榜、总榜、新剧榜、热搜榜，每种取已采集的最新一期第 1–30 名。只有热榜再分日榜、周榜、月榜和全部、真人、AI。有上一期的分榜写明比较的两个榜期，并区分上升、下降、首次上榜、回榜和落榜；没有上一期的不写升降。有本期热度原文时标成本期热度；本期为空时改展示 catalog 的历史最高热度。0 和空值都不当成热度。不是实时榜。
         {link}
       </p>
     );

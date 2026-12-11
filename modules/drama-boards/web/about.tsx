@@ -32,6 +32,7 @@ type AboutOk = {
     coverage: string;
     metrics: string;
     latestDate: string | null;
+    snapshot?: string | null;
     fetchedAt: string | null;
     tracked: string | null;
   }>;
@@ -87,7 +88,7 @@ export default function BoardsAboutPage() {
                     <Fact label="来源" value={platform.source} />
                     <Fact label="覆盖" value={platform.coverage} />
                     <Fact label="指标" value={platform.metrics} />
-                    <Fact label="最近成功快照" value={latestSnapshotLabel(platform.latestDate)} />
+                    <Fact label="最近成功快照" value={platform.snapshot ?? latestSnapshotLabel(platform.latestDate)} />
                     {platform.fetchedAt ? <Fact label="快照时间" value={formatBeijingStamp(platform.fetchedAt)} /> : null}
                     {platform.tracked ? <Fact label="追踪" value={platform.tracked} /> : null}
                   </dl>

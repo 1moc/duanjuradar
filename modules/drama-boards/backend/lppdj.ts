@@ -4,6 +4,7 @@
 // 名次变化只用 overview 里 previousPeriod 非空的分榜。previousPeriod 为空时，changes.first 不当成新上榜。
 // 有上一期时，计数用 overview.changes；每一部的升降用同一分榜、同一筛选的这两期名次（上一名次减这一名次，正数是上升）。
 // 空字符串和 0 都不当成热度。榜期有热度原文就用本期热度；榜期为空时用 catalog 的绿泡泡最高热度，标成历史最高热度。没有 https 海报就不给海报。
+// 详情历史趋势按同一分榜、同一筛选分组，只连接已经采集到的榜期。日榜、周榜、月榜不混成一条，缺失日期不补点。本期热度为空时，不把绿泡泡最高热度画成逐日点。
 import { guardedFetch } from "@aihot/backend/lib/http-fetch";
 
 export const LPP_ORIGIN = "https://www.lidod.com/lppdj";
@@ -777,6 +778,79 @@ function placements(snapshot: LppSnapshot, playletId: string) {
   return [...hot, ...others];
 }
 
+export type LppTrendPoint = {
+  period: string;
+  rank: number;
+  heat: number | null;
+  heatText: string | null;
+};
+
+export type LppTrendSeries = {
+  id: string;
+  label: string;
+  points: LppTrendPoint[];
+};
+
+/** 本期热度原文里的数字。0、空值和无法识别的文本都不是热度。历史最高热度不进这里。 */
+function heatAmount(text: string | null): number | null {
+  if (!text) return null;
+  if (/^\d+$/.test(text)) {
+    const n = Number(text);
+    return Number.isSafeInteger(n) && n > 0 ? n : null;
+  }
+  const match = /^(\d+(?:\.\d+)?)(万|亿)$/.exec(text);
+  if (!match) return null;
+  const n = Number(match[1]);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return Math.round(n * (match[2] === "亿" ? 100_000_000 : 10_000));
+}
+
+function seriesLabel(row: LppRank): string {
+  if (row.board === "hot" && row.cycle && row.category) return `热榜 · ${lppComboLabel(row.cycle, row.category)}`;
+  return LPP_LISTS.find((item) => item.id === row.board)?.label ?? row.board;
+}
+
+function seriesId(row: LppRank): string {
+  return row.board === "hot" ? `hot:${row.cycle}:${row.category}` : row.board;
+}
+
+/** 一部剧已采集的榜期。同一分榜、同一筛选各成一条；点按榜期排序，不补缺失日期。 */
+export function lppTrendSeries(snapshot: LppSnapshot, playletId: string): LppTrendSeries[] {
+  const groups = new Map<string, LppRank[]>();
+  for (const row of snapshot.ranks) {
+    if (row.playletId !== playletId) continue;
+    const id = seriesId(row);
+    const list = groups.get(id) ?? [];
+    list.push(row);
+    groups.set(id, list);
+  }
+  const order = [
+    ...LPP_CYCLES.flatMap((cycle) => LPP_CATEGORIES.map((category) => `hot:${cycle.id}:${category.id}`)),
+    ...LPP_LISTS.filter((item) => item.id !== "hot").map((item) => item.id),
+  ];
+  const series: LppTrendSeries[] = [];
+  for (const [id, rows] of groups) {
+    const byPeriod = new Map<string, LppRank>();
+    for (const row of rows) {
+      const prev = byPeriod.get(row.period);
+      if (!prev || row.rank < prev.rank) byPeriod.set(row.period, row);
+    }
+    const points = [...byPeriod.values()]
+      .sort((a, b) => a.period.localeCompare(b.period))
+      .map((row) => ({
+        period: row.period,
+        rank: row.rank,
+        heatText: row.heatText,
+        heat: heatAmount(row.heatText),
+      }));
+    const sample = [...byPeriod.values()][0];
+    if (!sample || points.length === 0) continue;
+    series.push({ id, label: seriesLabel(sample), points });
+  }
+  series.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  return series;
+}
+
 function movementParagraph(chart: ReturnType<typeof placements>): string {
   const lines = chart.flatMap((row) => {
     if (!row.moveText || !row.previousPeriod) return [];
@@ -856,7 +930,8 @@ export function lppDramaPayload(snapshot: LppSnapshot, playletId: string) {
     chart,
     profileText: profile.join(""),
     movementText: movementParagraph(chart),
-    trendNote: "名次只比较同一分榜、同一筛选条件里已经采集到的相邻两期，并写明这两个榜期。有上一期才区分上升、下降、持平、首次上榜、回榜和落榜。没有上一期的组合不补过去的点，也不推算。热度仍看这一期：有本期热度用本期热度，本期为空时用历史最高热度。",
+    trendNote: "历史趋势只连接同一分榜、同一筛选条件里已经采集到的榜期，日榜、周榜、月榜不混成一条。缺失的日期不补点，也不推算；只有一期时仍显示这一期。有本期热度的用本期热度，0 和空值不算热度。本期热度为空时，历史最高热度不画成逐日点，这种分榜画已采集的名次。名次变化仍只比较有上一期的相邻两期；没有上一期的组合不补过去的点，也不推算。",
+    trends: lppTrendSeries(snapshot, playletId),
     externalId: drama.playletId,
     theater: drama.theater,
     sourceName: drama.sourceName,

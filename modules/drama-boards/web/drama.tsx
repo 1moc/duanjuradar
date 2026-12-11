@@ -1,5 +1,6 @@
 import { useLoaderData } from "react-router";
 import { useEffect, useRef, useState } from "react";
+import { addDays, beijingMidnight } from "@aihot/contracts/time";
 import { SEO_KEYWORDS, SITE } from "@aihot/site";
 import { cachedPage, loadOr404, pageHeaders } from "@aihot/web/lib/api.server";
 import { pageReuse } from "@aihot/web/lib/page-reuse";
@@ -55,6 +56,7 @@ type Drama = {
   profileText?: string | null;
   movementText?: string | null;
   trendNote?: string | null;
+  trends?: LppTrendSeries[];
   theater?: string | null;
   sourceName?: string | null;
   fields?: Field[];
@@ -173,6 +175,9 @@ export function meta({ loaderData }: { loaderData?: Drama }) {
 }
 
 const RANK_LABEL: Record<string, string> = { hot: "综合榜", real: "真人榜", ai: "AI榜", comic: "漫剧榜" };
+
+type LppTrendPoint = { period: string; rank: number; heat: number | null; heatText: string | null };
+type LppTrendSeries = { id: string; label: string; points: LppTrendPoint[] };
 
 function splitCount(n: number | null | undefined): { value: string; unit: string } {
   const text = formatHeat(n);
@@ -557,21 +562,271 @@ function WechatMark() {
   );
 }
 
+function lppUsableHeat(point: LppTrendPoint): boolean {
+  return point.heat != null && point.heat > 0;
+}
+
+function lppMetricCount(series: LppTrendSeries, field: "heat" | "rank"): number {
+  return field === "heat" ? series.points.filter(lppUsableHeat).length : series.points.length;
+}
+
+function preferLppSeries(list: LppTrendSeries[], field: "heat" | "rank"): string {
+  const ranked = list.filter((series) => lppMetricCount(series, field) > 0);
+  ranked.sort((a, b) => lppMetricCount(b, field) - lppMetricCount(a, field));
+  return ranked[0]?.id ?? "";
+}
+
 function LppTrend({ data }: { data: Drama }) {
-  const listed = (data.chart ?? []).find((row) => row.rank != null && row.heatText);
-  const peak = data.fields?.find((field) => field.label === "历史最高热度")?.value ?? null;
-  const value = listed?.heatText || peak;
+  const series = data.trends ?? [];
+  const heatSeries = series.filter((item) => lppMetricCount(item, "heat") > 0);
+  const rankSeries = series.filter((item) => lppMetricCount(item, "rank") > 0);
+  const fields = [
+    heatSeries.length ? "heat" as const : null,
+    rankSeries.length ? "rank" as const : null,
+  ].filter((field): field is "heat" | "rank" => field != null);
+  const defaultField: "heat" | "rank" | null = heatSeries.some((item) => lppMetricCount(item, "heat") > 1)
+    ? "heat"
+    : rankSeries.some((item) => lppMetricCount(item, "rank") > 1)
+      ? "rank"
+      : fields[0] ?? null;
+  const [pickedField, setField] = useState<"heat" | "rank" | null>(null);
+  const [pickedSeries, setSeries] = useState<string | null>(null);
+  const field = pickedField && fields.includes(pickedField) ? pickedField : defaultField;
+  const options = field === "heat" ? heatSeries : rankSeries;
+  const seriesId = pickedSeries && options.some((item) => item.id === pickedSeries) ? pickedSeries : (field ? preferLppSeries(options, field) : "");
+  const current = options.find((item) => item.id === seriesId) ?? null;
+  const records = current
+    ? field === "heat" ? current.points.filter(lppUsableHeat) : current.points
+    : [];
+  const single = records.length === 1 ? records[0] : null;
+  return (
+    <div data-lpp-trend="" data-trend-field={field ?? ""} data-trend-series={current?.label ?? ""} data-trend-count={records.length}>
+      <div className="dj-brandline dj-sect dc-trend-head">
+        <h2>历史趋势</h2>
+        {fields.length > 0 ? (
+          <div className="dj-pills" role="group" aria-label="历史趋势指标">
+            {fields.map((item) => (
+              <button key={item} type="button" data-field={item} aria-pressed={field === item} onClick={() => setField(item)}>
+                {item === "heat" ? "热度" : "名次"}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+      <p className="dc-trend-note">只连接同一分榜、同一筛选里已经采集到的榜期。日榜、周榜、月榜分开画，没有的日期不补点。</p>
+      {field && options.length > 1 ? (
+        <div className="mb-2">
+          <label className="text-ui-caption text-ink-3">
+            查看榜单{" "}
+            <select aria-label="历史趋势榜单" value={seriesId} onChange={(event) => setSeries(event.target.value)}>
+              {options.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+            </select>
+          </label>
+        </div>
+      ) : null}
+      {!current || !field ? (
+        <p className="dc-trend-note">已采集的榜期里没有可连成线的名次。历史最高热度不是逐日热度，不在这里画点。</p>
+      ) : single ? (
+        <>
+          <p className="dc-trend-note">已收录 1 期，暂无法比较趋势。</p>
+          <div className="dc-trend-single">
+            <strong>{field === "heat" ? (single.heatText || "—") : `第 ${single.rank} 名`}</strong>
+            <span>{field === "heat" ? `${current.label}本期热度` : current.label}</span>
+            <i aria-hidden="true" />
+            {/^\d{4}-\d{2}-\d{2}$/.test(single.period) ? <time dateTime={single.period}>{single.period}</time> : <time>{single.period}</time>}
+          </div>
+        </>
+      ) : (
+        <LppChartCanvas points={records} field={field} label={current.label} />
+      )}
+    </div>
+  );
+}
+
+function LppChartCanvas({ points, field, label }: { points: LppTrendPoint[]; field: "heat" | "rank"; label: string }) {
+  const first = points[0]?.period ?? "";
+  const last = points.at(-1)?.period ?? "";
+  const initial = field === "heat"
+    ? `${label} · ${first} 至 ${last} · ${points.length} 个观测值`
+    : `${label} · ${first} 至 ${last} · ${points.length} 期有名次 · 第 1 名在上`;
+  const [note, setNote] = useState(initial);
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    const redraw = () => drawLppTrend(node, points, field, label, setNote);
+    redraw();
+    const ro = new ResizeObserver(redraw);
+    ro.observe(node);
+    return () => ro.disconnect();
+  }, [points, field, label]);
   return (
     <>
-      <div className="dj-brandline dj-sect dc-trend-head"><h2>历史趋势</h2></div>
-      <p className="dc-trend-note">{data.trendNote || "有上一期的分榜才比较名次。没有上一期的组合不补过去的点，也不推算。"}</p>
-      <div className="dc-trend-single">
-        <strong>{value || "—"}</strong>
-        <span>{listed?.heatKind === "peak" ? "历史最高热度" : listed?.heatText ? `${listed.label}本期热度` : peak ? "历史最高热度" : "本期还没有可画成曲线的数字"}</span>
-        {listed?.period ? <time>{listed.period}</time> : null}
-      </div>
+      <canvas role="img" aria-label={`${label}${field === "heat" ? "热度" : "名次"}历史趋势，${points.length} 个已采集榜期`} className="dj-chart" ref={ref} />
+      <div className="dj-chartnote">{note}</div>
     </>
   );
+}
+
+function lppPeriodStamp(period: string): number | null {
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(period) ? period : /^(\d{4}-\d{2}-\d{2})\s*~/.exec(period)?.[1] ?? (/^\d{4}-\d{2}$/.test(period) ? `${period}-01` : null);
+  if (!day) return null;
+  const stamp = beijingMidnight(day).getTime();
+  return Number.isFinite(stamp) ? stamp : null;
+}
+
+function lppPeriodsTouch(left: string, right: string): boolean {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(left) && /^\d{4}-\d{2}-\d{2}$/.test(right)) return addDays(left, 1) === right;
+  return true;
+}
+
+function lppPeriodTick(period: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(period)) return period.slice(5);
+  const range = /^(\d{4}-\d{2}-\d{2})\s*~\s*(\d{4}-\d{2}-\d{2})$/.exec(period);
+  if (range) return `${range[1]!.slice(5)}~${range[2]!.slice(5)}`;
+  return period;
+}
+
+function lppAxisHeat(n: number): string {
+  if (n >= 100_000_000) return `${(n / 100_000_000).toFixed(n >= 1_000_000_000 ? 0 : 1).replace(/\.0$/, "")}亿`;
+  if (n >= 10_000) return `${(n / 10_000).toFixed(n >= 1_000_000 ? 0 : 1).replace(/\.0$/, "")}万`;
+  return String(Math.round(n));
+}
+
+function drawLppTrend(canvas: HTMLCanvasElement, points: LppTrendPoint[], field: "heat" | "rank", label: string, setNote: (note: string) => void) {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const w = canvas.clientWidth || 640;
+  const h = canvas.clientHeight || 240;
+  const ratio = window.devicePixelRatio || 1;
+  canvas.width = w * ratio;
+  canvas.height = h * ratio;
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  const theme = getComputedStyle(canvas);
+  const ink = theme.getPropertyValue("--dj-ink-3").trim() || "#5e6b5d";
+  const line = theme.getPropertyValue("--dj-rule").trim() || theme.getPropertyValue("--dj-line").trim() || "#dce2d6";
+  const paper = theme.getPropertyValue("--dj-paper").trim() || "transparent";
+  ctx.fillStyle = paper;
+  ctx.fillRect(0, 0, w, h);
+  const first = points[0]?.period ?? "";
+  const last = points.at(-1)?.period ?? "";
+  const stamps = points.map((point) => lppPeriodStamp(point.period));
+  const timed = stamps.every((stamp) => stamp != null);
+  const start = timed ? stamps[0]! : 0;
+  const end = timed ? stamps.at(-1)! : Math.max(points.length - 1, 1);
+  const left = field === "heat" ? 52 : 40;
+  const right = w - 22;
+  const top = 18;
+  const bottom = h - 28;
+  const xOf = (index: number) => {
+    if (points.length === 1 || end === start) return (left + right) / 2;
+    const pos = timed ? stamps[index]! : index;
+    return left + (pos - start) / (end - start) * (right - left);
+  };
+  const labelX = (index: number, x: number) => {
+    if (points.length < 2) return x;
+    if (index === 0) return Math.min(right - 28, x + 22);
+    if (index === points.length - 1) return Math.max(left + 28, x - 22);
+    return x;
+  };
+  if (field === "rank") {
+    setNote(`${label} · ${first} 至 ${last} · ${points.length} 期有名次 · 第 1 名在上`);
+    const worst = Math.max(...points.map((point) => point.rank));
+    const step = worst <= 10 ? 3 : worst <= 25 ? 8 : worst <= 50 ? 17 : 33;
+    const yOf = (rank: number) => top + (rank - 1) / (step * 3) * (bottom - top);
+    ctx.font = "12px Menlo,monospace";
+    for (let i = 0; i < 4; i++) {
+      const rank = 1 + i * step;
+      ctx.fillStyle = ink;
+      ctx.fillText("#" + rank, 0, yOf(rank) + 4);
+      ctx.beginPath();
+      ctx.moveTo(left, yOf(rank));
+      ctx.lineTo(right, yOf(rank));
+      ctx.strokeStyle = line;
+      ctx.stroke();
+    }
+    for (let i = 1; i < points.length; i++) {
+      if (!lppPeriodsTouch(points[i - 1]!.period, points[i]!.period)) continue;
+      ctx.beginPath();
+      ctx.moveTo(xOf(i - 1), yOf(points[i - 1]!.rank));
+      ctx.lineTo(xOf(i), yOf(points[i]!.rank));
+      ctx.strokeStyle = "#537534";
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+    points.forEach((point, index) => {
+      ctx.beginPath();
+      ctx.arc(xOf(index), yOf(point.rank), 3, 0, Math.PI * 2);
+      ctx.fillStyle = "#496a30";
+      ctx.fill();
+    });
+    ctx.textAlign = "center";
+    ctx.fillStyle = ink;
+    ctx.font = "12px Menlo,monospace";
+    points.forEach((point, index) => {
+      const y = yOf(point.rank);
+      ctx.fillText(`#${point.rank}`, labelX(index, xOf(index)), y < top + 16 ? y + 16 : y - 8);
+    });
+    for (const index of [0, points.length - 1]) ctx.fillText(lppPeriodTick(points[index]!.period), xOf(index), h - 4);
+    return;
+  }
+  const heats = points.flatMap((point) => point.heat != null ? [point.heat] : []);
+  if (!heats.length) { setNote(`${label} · 暂无本期热度`); return; }
+  setNote(`${label} · ${first} 至 ${last} · ${points.length} 个观测值`);
+  const low = Math.min(...heats);
+  const high = Math.max(...heats);
+  const pad = Math.max((high - low) * 0.22, high * 0.04, 1);
+  const min = Math.max(0, low - pad);
+  const max = high + pad;
+  const yOf = (value: number) => bottom - (value - min) / (max - min) * (bottom - top);
+  ctx.font = "12px Menlo, monospace";
+  ctx.fillStyle = ink;
+  for (let i = 0; i < 4; i++) {
+    const y = top + (bottom - top) * i / 3;
+    ctx.strokeStyle = line;
+    ctx.beginPath();
+    ctx.moveTo(left, y);
+    ctx.lineTo(right, y);
+    ctx.stroke();
+    ctx.fillText(lppAxisHeat(max - (max - min) * i / 3), 0, y + 4);
+  }
+  const xy = points.map((point, index) => [xOf(index), yOf(point.heat ?? min)] as const);
+  const connected = points.every((point, index) => index === 0 || lppPeriodsTouch(points[index - 1]!.period, point.period));
+  if (connected) {
+    ctx.beginPath();
+    xy.forEach(([x, y], index) => index ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    ctx.lineTo(xy.at(-1)![0], bottom);
+    ctx.lineTo(xy[0]![0], bottom);
+    ctx.closePath();
+    const grad = ctx.createLinearGradient(0, top, 0, bottom);
+    grad.addColorStop(0, "#9bb84b75");
+    grad.addColorStop(1, "#bbcd8e14");
+    ctx.fillStyle = grad;
+    ctx.fill();
+  }
+  for (let i = 1; i < points.length; i++) {
+    if (!lppPeriodsTouch(points[i - 1]!.period, points[i]!.period)) continue;
+    ctx.beginPath();
+    ctx.moveTo(xy[i - 1]![0], xy[i - 1]![1]);
+    ctx.lineTo(xy[i]![0], xy[i]![1]);
+    ctx.strokeStyle = "#547536";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+  }
+  for (const [x, y] of xy) {
+    ctx.beginPath();
+    ctx.arc(x, y, 3, 0, Math.PI * 2);
+    ctx.fillStyle = "#506e37";
+    ctx.fill();
+  }
+  ctx.textAlign = "center";
+  ctx.fillStyle = ink;
+  ctx.font = "12px Menlo, monospace";
+  points.forEach((point, index) => {
+    const y = xy[index]![1];
+    ctx.fillText(point.heatText || lppAxisHeat(point.heat ?? 0), labelX(index, xy[index]![0]), y < top + 16 ? y + 16 : y - 8);
+  });
+  for (const index of new Set([0, points.length - 1])) ctx.fillText(lppPeriodTick(points[index]!.period), xy[index]![0], h - 4);
 }
 
 function PartnerTrend({ data }: { data: Drama }) {

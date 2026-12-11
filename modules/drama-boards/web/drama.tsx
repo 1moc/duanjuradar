@@ -1,5 +1,6 @@
 import { useLoaderData } from "react-router";
 import { useEffect, useRef, useState } from "react";
+import { addDays, beijingMidnight } from "@aihot/contracts/time";
 import { SEO_KEYWORDS, SITE } from "@aihot/site";
 import { cachedPage, loadOr404, pageHeaders } from "@aihot/web/lib/api.server";
 import { pageReuse } from "@aihot/web/lib/page-reuse";
@@ -668,25 +669,14 @@ function LppChartCanvas({ points, field, label }: { points: LppTrendPoint[]; fie
 }
 
 function lppPeriodStamp(period: string): number | null {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(period)) return Date.parse(`${period}T00:00:00+08:00`);
-  const range = /^(\d{4}-\d{2}-\d{2})\s*~/.exec(period);
-  if (range) {
-    const stamp = Date.parse(`${range[1]}T00:00:00+08:00`);
-    return Number.isFinite(stamp) ? stamp : null;
-  }
-  if (/^\d{4}-\d{2}$/.test(period)) {
-    const stamp = Date.parse(`${period}-01T00:00:00+08:00`);
-    return Number.isFinite(stamp) ? stamp : null;
-  }
-  return null;
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(period) ? period : /^(\d{4}-\d{2}-\d{2})\s*~/.exec(period)?.[1] ?? (/^\d{4}-\d{2}$/.test(period) ? `${period}-01` : null);
+  if (!day) return null;
+  const stamp = beijingMidnight(day).getTime();
+  return Number.isFinite(stamp) ? stamp : null;
 }
 
 function lppPeriodsTouch(left: string, right: string): boolean {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(left) && /^\d{4}-\d{2}-\d{2}$/.test(right)) {
-    const a = Date.parse(`${left}T00:00:00+08:00`);
-    const b = Date.parse(`${right}T00:00:00+08:00`);
-    return b - a === 86_400_000;
-  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(left) && /^\d{4}-\d{2}-\d{2}$/.test(right)) return addDays(left, 1) === right;
   return true;
 }
 
